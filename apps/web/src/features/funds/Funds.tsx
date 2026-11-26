@@ -1,11 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/api/session';
-import { activateUsdc, getFunds } from '@/chain/funds';
+import { activateUsdc } from '@/chain/funds';
 import { Button, LinkButton } from '@/components/Button';
 import { ErrorNotice } from '@/components/ErrorNotice';
-import { IconCheck, IconDot, IconExternal } from '@/components/icons';
+import { IconCheck, IconDot } from '@/components/icons';
 import { Screen } from '@/components/Screen';
-import { formatAmount } from '@/lib/money';
+import { formatMoney } from '@/features/wallet/format';
+import { TestUsdcButton } from '@/features/wallet/TestUsdcButton';
+import { fundsKey, useFunds, useWalletBusy, walletTxKey } from '@/features/wallet/useFunds';
 
 function Row({ label, value, ok }: { label: string; value: string; ok: boolean }) {
   return (
@@ -24,10 +26,12 @@ export function Funds() {
   const session = useSession();
   const qc = useQueryClient();
   const address = session?.address ?? '';
-  const funds = useQuery({ queryKey: ['funds', address], queryFn: () => getFunds(address) });
+  const funds = useFunds(address);
+  const busy = useWalletBusy(address);
   const activate = useMutation({
+    mutationKey: walletTxKey(address),
     mutationFn: () => activateUsdc(address),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['funds', address] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: fundsKey(address) }),
   });
 
   const active = funds.data?.usdc != null;
@@ -45,7 +49,7 @@ export function Funds() {
             onClick={() => activate.mutate()}
             loading={activate.isPending}
             loadingLabel="Activando…"
-            disabled={!funds.data}
+            disabled={!funds.data || busy}
           >
             Activar USDC
           </Button>
@@ -61,28 +65,20 @@ export function Funds() {
             label="USDC"
             ok={active}
             value={
-              funds.data?.usdc != null ? `${formatAmount(funds.data.usdc)} USDC` : 'Falta activar'
+              funds.data?.usdc != null ? `${formatMoney(funds.data.usdc)} USDC` : 'Falta activar'
             }
           />
           <Row
             label="XLM (comisiones)"
             ok={!!funds.data && funds.data.xlm !== '0'}
-            value={funds.data ? formatAmount(funds.data.xlm.replace(/(\.\d{7}).*/, '$1')) : '…'}
+            value={funds.data ? formatMoney(funds.data.xlm) : '…'}
           />
         </ul>
       )}
       {activate.isError ? (
         <ErrorNotice error={activate.error} onAction={() => activate.mutate()} />
       ) : null}
-      <a
-        href="https://faucet.circle.com"
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex min-h-11 items-center gap-2 self-start rounded-full border-[1.5px] border-line bg-ivory px-5 text-[15px] font-semibold active:bg-pressed"
-      >
-        Conseguir USDC de prueba
-        <IconExternal size={16} />
-      </a>
+      <TestUsdcButton address={address} variant="secondary" />
     </Screen>
   );
 }

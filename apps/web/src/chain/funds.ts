@@ -1,5 +1,14 @@
-import { Asset, BASE_FEE, Horizon, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import {
+  Asset,
+  BASE_FEE,
+  Horizon,
+  Networks,
+  Operation,
+  TransactionBuilder,
+} from '@stellar/stellar-sdk';
+import { NetworkError } from '@/api/errors';
 import { env } from '@/lib/env';
+import { parseMoney, toMoneyString } from '@/lib/money';
 import { wallet } from '@/wallet';
 
 /** Circle's USDC issuer on testnet. */
@@ -52,4 +61,97 @@ export async function activateUsdc(address: string): Promise<void> {
     .build();
   const signed = await wallet.sign(tx.toXDR(), address);
   await server.submitTransaction(TransactionBuilder.fromXDR(signed, env.networkPassphrase));
+}
+
+/** What one "test USDC" request delivers. */
+export const TEST_USDC_AMOUNT = '200';
+/** One request never spends more XLM than this, whatever the order book says. */
+const MAX_SEND_XLM = parseMoney('2000');
+
+export type TestUsdcFailure = 'not_testnet' | 'no_path' | 'too_expensive' | 'failed';
+
+export class TestUsdcError extends Error {
+  readonly kind: TestUsdcFailure;
+  constructor(kind: TestUsdcFailure, cause?: unknown) {
+    super(kind, { cause });
+    this.name = 'TestUsdcError';
+    this.kind = kind;
+  }
+}
+
+/** The quoted XLM plus 5 percent of slippage, rounded up to the 7th decimal. */
+export function sendMaxFor(quote: string): string {
+  const max = (parseMoney(quote) * 105n + 99n) / 100n;
+  if (max > MAX_SEND_XLM) throw new TestUsdcError('too_expensive');
+  return toMoneyString(max);
+}
+
+/** Cheapest way to receive the test USDC paying with XLM on the testnet order book. */
+async function cheapestPath(server: Horizon.Server, usdc: Asset) {
+  const { records } = await server
+    .strictReceivePaths([Asset.native()], usdc, TEST_USDC_AMOUNT)
+    .call()
+    .catch(() => {
+      throw new NetworkError();
+    });
+  const [best] = records
+    .filter((r) => r.source_asset_type === 'native')
+    .sort((a, b) => (parseMoney(a.source_amount) < parseMoney(b.source_amount) ? -1 : 1));
+  if (!best) throw new TestUsdcError('no_path');
+  return {
+    sendMax: sendMaxFor(best.source_amount),
+    path: best.path.map((p) =>
+      p.asset_type === 'native' ? Asset.native() : new Asset(p.asset_code, p.asset_issuer),
+    ),
+  };
+}
+
+/**
+ * TESTNET only: buys test USDC with the account's own Friendbot XLM. The account pays
+ * itself (the destination is always the signing address) with a capped XLM spend.
+ * Resolves with the transaction hash, or null in mock mode.
+ */
+export async function getTestUsdc(address: string): Promise<string | null> {
+  if (env.networkPassphrase !== Networks.TESTNET) throw new TestUsdcError('not_testnet');
+
+  if (env.useMocks) {
+    if ((await getFunds(address)).usdc === null) await activateUsdc(address);
+    const cur = await getFunds(address);
+    const usdc = toMoneyString(parseMoney(cur.usdc ?? '0') + parseMoney(TEST_USDC_AMOUNT));
+    mockFunds.set(address, { ...cur, usdc });
+    return null;
+  }
+
+  const server = horizon();
+  const usdc = new Asset('USDC', USDC_ISSUER);
+  // Quote before signing anything: with no path there is nothing to ask the owner for.
+  const { sendMax, path } = await cheapestPath(server, usdc);
+  if ((await getFunds(address)).usdc === null) await activateUsdc(address);
+
+  const account = await server.loadAccount(address);
+  const tx = new TransactionBuilder(account, {
+    fee: BASE_FEE,
+    networkPassphrase: env.networkPassphrase,
+  })
+    .addOperation(
+      Operation.pathPaymentStrictReceive({
+        sendAsset: Asset.native(),
+        sendMax,
+        destination: address,
+        destAsset: usdc,
+        destAmount: TEST_USDC_AMOUNT,
+        path,
+      }),
+    )
+    .setTimeout(180)
+    .build();
+  const signed = await wallet.sign(tx.toXDR(), address);
+  try {
+    const sent = await server.submitTransaction(
+      TransactionBuilder.fromXDR(signed, env.networkPassphrase),
+    );
+    return sent.hash;
+  } catch (cause) {
+    throw new TestUsdcError('failed', cause);
+  }
 }

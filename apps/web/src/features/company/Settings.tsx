@@ -9,9 +9,11 @@ import { IconChevron } from '@/components/icons';
 import { Screen } from '@/components/Screen';
 import { ProfileCards } from '@/features/auth/ProfileCards';
 import { signOut } from '@/features/auth/signIn';
+import { CopyAddress } from '@/features/wallet/CopyAddress';
 import { shortWallet } from '@/lib/format';
 
 const LINKS: Array<[string, string]> = [
+  ['/cartera', 'Mi cartera'],
   ['/mi-codigo', 'Mi código'],
   ['/contactos', 'Contactos'],
   ['/red', 'Pronto en la red'],
@@ -49,6 +51,7 @@ export function Settings() {
           </div>
         ))}
       </dl>
+      <CopyAddress address={session.address} />
       <label className="flex min-h-14 items-center justify-between gap-3 rounded-card border border-line bg-ivory px-4">
         <span>
           <span className="block font-semibold">Ficha pública</span>

@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router';
 import { prepareTestAccount } from '@/chain/testAccount';
 import { Button } from '@/components/Button';
 import { ErrorNotice } from '@/components/ErrorNotice';
-import { IconCheck, IconCopy, IconExternal, IconSpinner } from '@/components/icons';
+import { IconCheck, IconExternal, IconSpinner } from '@/components/icons';
 import { Screen } from '@/components/Screen';
+import { CopyAddress } from '@/features/wallet/CopyAddress';
+import { TestUsdcButton } from '@/features/wallet/TestUsdcButton';
 import { nextRoute, signIn } from '../signIn';
 import { TestNotice } from './Notice';
 
@@ -20,7 +22,6 @@ export function FundStep({ address }: { address: string }) {
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt re-runs the preparation
   useEffect(() => {
@@ -68,25 +69,20 @@ export function FundStep({ address }: { address: string }) {
       <section className="flex flex-col gap-3 rounded-card border-2 border-ink bg-card p-4">
         <h2 className="font-bold">Pide USDC de prueba</h2>
         <p className="code break-all text-sm">{address}</p>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            void navigator.clipboard?.writeText(address);
-            setCopied(true);
-          }}
-        >
-          <IconCopy size={18} />
-          {copied ? 'Dirección copiada' : 'Copiar mi dirección'}
-        </Button>
-        <a
-          href="https://faucet.circle.com"
-          target="_blank"
-          rel="noreferrer"
-          className="hard inline-flex min-h-11 items-center justify-center gap-2 rounded-card border-2 border-ink bg-card px-5 text-[15px] font-semibold"
-        >
-          Ir al grifo de Circle
-          <IconExternal size={16} />
-        </a>
+        <CopyAddress address={address} label="Copiar mi dirección" />
+        {status === 'ready' ? <TestUsdcButton address={address} variant="secondary" /> : null}
+        {/* The account is not ready for the in-app request: the faucet is the way out. */}
+        {status === 'failed' ? (
+          <a
+            href="https://faucet.circle.com"
+            target="_blank"
+            rel="noreferrer"
+            className="hard inline-flex min-h-11 items-center justify-center gap-2 rounded-card border-2 border-ink bg-card px-5 text-[15px] font-semibold"
+          >
+            Ir al grifo de Circle
+            <IconExternal size={16} />
+          </a>
+        ) : null}
       </section>
     </Screen>
   );

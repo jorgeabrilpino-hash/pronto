@@ -1,131 +1,81 @@
-import type { Invoice, Role } from '@pronto/shared';
+import type { Role } from '@pronto/shared';
 import { useSearchParams } from 'react-router';
 import { useSession } from '@/api/session';
 import { ErrorNotice } from '@/components/ErrorNotice';
-import { Screen, TestnetChip } from '@/components/Screen';
-import { InvoiceRow } from '@/features/invoices/InvoiceRow';
-import { needsAction } from '@/features/invoices/status';
+import { Screen } from '@/components/Screen';
 import { useInvoices } from '@/features/invoices/useInvoices';
-import { profileOf } from '@/features/shell/centralAction';
-import { shortWallet } from '@/lib/format';
-import { formatUsdc, parseMoney } from '@/lib/money';
+import { canBuy, canSupply, profileOf } from '@/features/shell/centralAction';
+import { buildMovements } from '@/lib/movements';
+import { BalanceCard } from './BalanceCard';
+import { Pending, pendingItems } from './Pending';
+import { QuickActions } from './QuickActions';
+import { RecentMovements } from './RecentMovements';
+import { Summary } from './Summary';
 
-const TABS: Array<{ role: Role; slug: string; label: string }> = [
-  { role: 'supplier', slug: 'cobrar', label: 'Por cobrar' },
-  { role: 'buyer', slug: 'pagar', label: 'Por pagar' },
-];
-
-/** Total still open: everything not yet collected, rejected or cancelled. */
-function openTotal(list: Invoice[]): bigint {
-  return list
-    .filter((i) => !['collected', 'cancelled', 'rejected'].includes(i.displayStatus))
-    .reduce((sum, i) => sum + parseMoney(i.faceAmount), 0n);
-}
+const LATEST = 5;
 
 function Skeleton() {
   return (
-    <div className="flex flex-col gap-3" aria-busy="true">
+    <div className="flex flex-col gap-2" aria-busy="true">
+      <span className="sr-only">Cargando tus facturas…</span>
       {[0, 1, 2].map((n) => (
-        <div key={n} className="h-[72px] rounded-card bg-line/60" />
+        <div key={n} className="hatch-light h-[72px] rounded-card border-2 border-ink/30" />
       ))}
     </div>
   );
 }
 
-/** View 4: two tabs, "Requiere tu acción" first, total and list. */
+/** Start of a wallet app: balance, actions, what is pending and the latest movements. */
 export function Home() {
   const session = useSession();
   const [params, setParams] = useSearchParams();
   const profile = profileOf(session?.company);
-  const asked: Role = params.get('tab') === 'pagar' ? 'buyer' : 'supplier';
-  const role: Role = profile === 'both' ? asked : profile;
   const supplier = useInvoices('supplier');
   const buyer = useInvoices('buyer');
-  const current = role === 'supplier' ? supplier : buyer;
-  const counts: Record<Role, number> = {
-    supplier: supplier.data?.length ?? 0,
-    buyer: buyer.data?.length ?? 0,
-  };
 
-  const list = current.data ?? [];
-  const urgent = list.filter((i) => needsAction(i, role)).slice(0, 3);
-  const urgentIds = new Set(urgent.map((i) => i.id));
-  const rest = list.filter((i) => !urgentIds.has(i.id));
+  // Only the sides this company profile has.
+  const sides = [
+    ...(canSupply(profile) ? [{ role: 'supplier' as Role, query: supplier }] : []),
+    ...(canBuy(profile) ? [{ role: 'buyer' as Role, query: buyer }] : []),
+  ];
+  const failed = sides.filter((s) => s.query.isError);
+  const ready = sides.every((s) => s.query.data);
+
+  const asked: Role = params.get('tab') === 'pagar' ? 'buyer' : 'supplier';
+  const summaryRole: Role = profile === 'both' ? asked : profile;
+  const listOf = (role: Role) =>
+    sides.find((s) => s.role === role) ? ((role === 'buyer' ? buyer : supplier).data ?? []) : [];
 
   return (
-    <Screen
-      title={session?.company?.legalName ?? 'Pronto'}
-      back={false}
-      right={
-        <div className="flex items-center gap-1.5">
-          <span className="code rounded-full border-2 border-ink bg-card px-2.5 py-1 text-xs text-muted">
-            {shortWallet(session?.address ?? '')}
-          </span>
-          <TestnetChip />
-        </div>
-      }
-    >
-      <div
-        role="tablist"
-        aria-label="Facturas"
-        className={profile === 'both' ? 'flex gap-2' : 'hidden'}
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.slug}
-            type="button"
-            role="tab"
-            aria-selected={t.role === role}
-            onClick={() => setParams({ tab: t.slug }, { replace: true })}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full border px-4 text-[15px] font-semibold transition-colors duration-150 ${
-              t.role === role ? 'border-ink bg-ink text-ivory' : 'border-line bg-ivory text-ink'
-            }`}
-          >
-            {t.label}
-            <span className="tabular text-sm opacity-80">{counts[t.role]}</span>
-          </button>
-        ))}
-      </div>
+    <Screen title={session?.company?.legalName ?? 'Pronto'} back={false}>
+      <BalanceCard address={session?.address ?? ''} />
+      <QuickActions profile={profile} />
 
-      {current.isPending ? <Skeleton /> : null}
-      {current.isError ? (
-        <ErrorNotice error={current.error} onAction={() => current.refetch()} />
+      {failed[0] ? (
+        <ErrorNotice
+          error={failed[0].query.error}
+          onAction={() => {
+            for (const s of failed) void s.query.refetch();
+          }}
+        />
       ) : null}
+      {!ready && failed.length === 0 ? <Skeleton /> : null}
 
-      {current.data ? (
+      {ready ? (
         <>
-          <p className="flex items-baseline justify-between">
-            <span className="text-sm text-muted">
-              {role === 'supplier' ? 'Por cobrar en total' : 'Por pagar en total'}
-            </span>
-            <span className="tabular text-xl font-semibold">{formatUsdc(openTotal(list))}</span>
-          </p>
-
-          {urgent.length > 0 ? (
-            <section aria-labelledby="accion" className="flex flex-col gap-2">
-              <h2
-                id="accion"
-                className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-muted"
-              >
-                Requiere tu acción
-              </h2>
-              <ul className="flex flex-col gap-2">
-                {urgent.map((i) => (
-                  <InvoiceRow key={i.id} inv={i} role={role} highlight />
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          {list.length === 0 ? (
-            <p className="py-8 text-center text-muted">Aún no hay facturas</p>
-          ) : (
-            <ul>
-              {rest.map((i) => (
-                <InvoiceRow key={i.id} inv={i} role={role} />
-              ))}
-            </ul>
-          )}
+          <Pending
+            items={pendingItems(sides.map((s) => ({ role: s.role, list: listOf(s.role) })))}
+          />
+          <RecentMovements
+            movements={buildMovements(listOf('supplier'), listOf('buyer')).slice(0, LATEST)}
+          />
+          <Summary
+            role={summaryRole}
+            list={listOf(summaryRole)}
+            onSwitch={
+              profile === 'both' ? (slug) => setParams({ tab: slug }, { replace: true }) : undefined
+            }
+          />
         </>
       ) : null}
     </Screen>
