@@ -399,6 +399,21 @@ describe('security fixes', () => {
     }
   });
 
+  it('a tx hash forces a fresh read even inside the 15 s window', async () => {
+    const { k, draft, supplier, buyer } = await prepared();
+    const id = draft.offerIdHex;
+    k.a.chain.setOffer(id, await k.chainMatching(id, 'open'));
+    await k.uc.reconcileOffer.execute(buyer.actor, id);
+    // The supplier collects seconds later, for example right after opening the list.
+    k.a.chain.setOffer(id, await k.chainMatching(id, 'accepted'));
+    k.a.chain.setTransaction(TX('6'), 'SUCCESS', inv(k, id, 'accept'));
+    k.a.clock.advanceSeconds(3);
+    const r = await k.uc.reconcileOffer.execute(supplier.actor, id, { txHash: TX('6') });
+    expect(r.chainStatus).toBe('accepted');
+    expect(r.txAccept).toBe(TX('6'));
+    expect(r.acceptedAt).not.toBeNull();
+  });
+
   it('a FAILED transaction is rejected evidence too', async () => {
     const { k, draft, buyer } = await prepared();
     const id = draft.offerIdHex;

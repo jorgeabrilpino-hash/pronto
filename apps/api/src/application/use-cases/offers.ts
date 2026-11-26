@@ -154,8 +154,8 @@ export class PrepareOffer {
  * - A `failed` offer younger than 7 days is re-read: if the chain holds a matching offer
  *   (contract id, buyer, supplier, face, net) it takes the real status and is audited as
  *   OFFER_RECOVERED_AFTER_FAILED; otherwise it stays failed.
- * - The chain is read at most once per 15 s per offer; inside that window the stored
- *   state is returned without a read.
+ * - Without a tx hash the chain is read at most once per 15 s per offer; inside that window
+ *   the stored state is returned. With a tx hash it is always read (rate limited per company).
  * - Mismatch (contract id, wallets, amounts, expiry) -> `failed` + audit + CHAIN_MISMATCH.
  * - `pending` not on chain after 10 minutes -> `failed`.
  * - The tx hash is evidence: stored only when getTransaction reports SUCCESS for a call to
@@ -210,7 +210,9 @@ export class ReconcileOffer implements OfferRefresher {
     ) {
       return offer;
     }
+    // A tx hash means something just happened: read now. RECONCILE_RATE still bounds callers.
     if (
+      txHash === undefined &&
       offer.lastCheckedAt !== null &&
       now.getTime() - offer.lastCheckedAt.getTime() < RECONCILE_MIN_INTERVAL_SECONDS * 1000
     ) {
