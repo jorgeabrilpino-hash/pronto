@@ -54,7 +54,7 @@ describe('offer lifecycle through the screens', () => {
     const id = await invoiceId('buyer', '123');
     const router = renderAt(`/pagar/${id}/oferta`);
 
-    const reserve = await screen.findByRole('button', { name: /Reservar 985 USDC/ });
+    const reserve = await screen.findByRole('button', { name: /Reservar 985,00 USDC/ });
     expect(screen.getByText(/equivale a 18,5/)).toBeInTheDocument();
     await userEvent.click(reserve);
     expect(await screen.findByText('Confirmado')).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('offer lifecycle through the screens', () => {
     queryClient.clear();
     await loginAs(ADDR.supplier);
     renderAt(`/cobrar/${id}`);
-    await userEvent.click(await screen.findByRole('button', { name: /Cobrar 985/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Cobrar 985,00/ }));
     expect(await screen.findByText('Confirmado')).toBeInTheDocument();
     await waitFor(async () => expect((await api.invoice(id)).displayStatus).toBe('collected'));
   });
@@ -79,7 +79,7 @@ describe('offer lifecycle through the screens', () => {
     const id = await invoiceId('buyer', '123');
     renderAt(`/pagar/${id}/oferta`);
     await userEvent.click(await screen.findByRole('button', { name: '2 %' }));
-    expect(await screen.findByRole('button', { name: /Reservar 980 USDC/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Reservar 980,00 USDC/ })).toBeInTheDocument();
   });
 
   it('home lists "Requiere tu acción" first for the supplier', async () => {

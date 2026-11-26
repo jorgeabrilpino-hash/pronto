@@ -30,17 +30,15 @@ function groupThousands(whole: string): string {
 
 /**
  * Display format (es-PE): thin space for thousands, comma decimal.
- * Whole amounts have no decimals ("1 000"); otherwise 2 to 7 decimals ("985,50").
+ * Always at least 2 decimals ("1 000,00"); extra ones are never rounded away.
  */
 export function formatAmount(value: string | bigint): string {
   const s = typeof value === 'bigint' ? toMoneyString(value) : toMoneyString(parseMoney(value));
-  const [whole = '0', frac] = s.split('.');
-  const grouped = groupThousands(whole);
-  if (!frac) return grouped;
-  return `${grouped},${frac.padEnd(2, '0')}`;
+  const [whole = '0', frac = ''] = s.split('.');
+  return `${groupThousands(whole)},${frac.padEnd(2, '0')}`;
 }
 
-/** "985 USDC" for visible text. */
+/** "985,00 USDC" for visible text. */
 export function formatUsdc(value: string | bigint): string {
   return `${formatAmount(value)} USDC`;
 }

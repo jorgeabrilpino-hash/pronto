@@ -27,12 +27,12 @@ describe('money', () => {
   });
 
   it('formats es-PE: thin space for thousands, comma decimals', () => {
-    expect(formatAmount('1000')).toBe('1\u202f000');
-    expect(formatAmount('985')).toBe('985');
+    expect(formatAmount('1000')).toBe('1\u202f000,00');
+    expect(formatAmount('985')).toBe('985,00');
     expect(formatAmount('985.5')).toBe('985,50');
     expect(formatAmount('2400.5')).toBe('2\u202f400,50');
-    expect(formatUsdc('985')).toBe('985 USDC');
-    expect(ariaAmount('1000')).toBe('1000 USDC');
+    expect(formatUsdc('985')).toBe('985,00 USDC');
+    expect(ariaAmount('1000')).toBe('1000,00 USDC');
   });
 
   it('matches the canonical case: 1000 at 1.5 % -> net 985, 18.5 % annual in 30 days', () => {

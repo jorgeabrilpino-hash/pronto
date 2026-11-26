@@ -7,7 +7,7 @@ export interface CentralAction {
 }
 
 const NEW: CentralAction = { to: '/facturas/nueva', label: 'Nueva factura', icon: 'new' };
-const PAY: CentralAction = { to: '/app?tab=pagar', label: 'Pagar', icon: 'pay' };
+const PAY: CentralAction = { to: '/facturas?tab=pagar', label: 'Pagar', icon: 'pay' };
 
 /** Screens that show the bottom navigation. Flow screens bring their own fixed button. */
 export const TAB_ROOTS = ['/app', '/facturas', '/actividad', '/perfil'];

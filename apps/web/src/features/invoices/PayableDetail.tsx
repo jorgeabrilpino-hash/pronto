@@ -60,7 +60,7 @@ export function PayableDetail() {
     mutationFn: (reason: string) => api.rejectInvoice(id, reason),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['invoices'] });
-      navigate('/app?tab=pagar', { replace: true });
+      navigate('/facturas?tab=pagar', { replace: true });
     },
   });
 
@@ -104,7 +104,7 @@ export function PayableDetail() {
   }
 
   return (
-    <Screen title="Por pagar" back="/app?tab=pagar" footer={footer}>
+    <Screen title="Por pagar" back="/facturas?tab=pagar" footer={footer}>
       {q.isError ? <ErrorNotice error={q.error} onAction={() => q.refetch()} /> : null}
       {inv ? (
         <InvoiceCard inv={inv} side="buyer" />

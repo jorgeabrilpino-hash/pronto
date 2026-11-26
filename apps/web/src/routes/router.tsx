@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
+import { ActivityPage } from '@/features/activity/ActivityPage';
 import { Connect } from '@/features/auth/Connect';
 import { Register } from '@/features/auth/Register';
 import { RequireAuth } from '@/features/auth/RequireAuth';
@@ -11,12 +12,14 @@ import { Settings } from '@/features/company/Settings';
 import { Funds } from '@/features/funds/Funds';
 import { Home } from '@/features/home/Home';
 import { HowItWorks } from '@/features/info/HowItWorks';
+import { InvoicesPage } from '@/features/invoices/InvoicesPage';
 import { NewInvoice } from '@/features/invoices/new/NewInvoice';
 import { PayableDetail } from '@/features/invoices/PayableDetail';
 import { ReceivableDetail } from '@/features/invoices/ReceivableDetail';
 import { NetworkPage } from '@/features/network/NetworkPage';
 import { NewOffer } from '@/features/offers/NewOffer';
 import { Receipt } from '@/features/offers/Receipt';
+import { WalletPage } from '@/features/wallet/WalletPage';
 import { Placeholder } from './Placeholder';
 
 export const routeTable: RouteObject[] = [
@@ -32,8 +35,9 @@ export const routeTable: RouteObject[] = [
     children: [
       { path: '/fondos', element: <Funds /> },
       { path: '/app', element: <Home /> },
-      { path: '/facturas', element: <Placeholder title="Facturas" root /> },
-      { path: '/actividad', element: <Placeholder title="Actividad" root /> },
+      { path: '/facturas', element: <InvoicesPage /> },
+      { path: '/actividad', element: <ActivityPage /> },
+      { path: '/cartera', element: <WalletPage /> },
       { path: '/perfil', element: <Settings /> },
       { path: '/facturas/nueva', element: <NewInvoice /> },
       { path: '/cobrar/:id', element: <ReceivableDetail /> },
