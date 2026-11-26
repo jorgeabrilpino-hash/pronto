@@ -105,7 +105,7 @@ describe('home', () => {
       [
         ['Nueva factura', '/facturas/nueva'],
         ['Por pagar', '/facturas?tab=pagar'],
-        ['Mi código', '/mi-codigo'],
+        ['Mis socios', '/contactos'],
         ['Cartera', '/cartera'],
       ],
     ],

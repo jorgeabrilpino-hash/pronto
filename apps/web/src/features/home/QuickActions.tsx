@@ -18,7 +18,8 @@ const WALLET: Action = { to: '/cartera', label: 'Cartera', icon: IconWallet };
 const ACTIONS: Record<Profile, Action[]> = {
   supplier: [NEW, MY_CODE, WALLET],
   buyer: [TO_PAY, CONTACTS, WALLET],
-  both: [NEW, TO_PAY, MY_CODE, WALLET],
+  // "Mi código" stays in Perfil; partners are what people come back for.
+  both: [NEW, TO_PAY, CONTACTS, WALLET],
 };
 
 /** Icon buttons like a wallet app. None is orange: that is the bottom bar's job. */
