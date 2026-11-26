@@ -102,6 +102,62 @@ a {
   box-shadow: 1px 1px 0 var(--color-ink);
 }
 
+/* Welcome and sign-in motion. */
+.animate-stamp-land {
+  animation: stamp-land 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Staggered entrance. Outside the query nothing is delayed or hidden for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise-in 420ms ease-out both;
+  }
+
+  .grow-x {
+    transform-origin: left;
+    animation: grow-x 900ms ease-out 400ms both;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes rise-in {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes stamp-land {
+  from {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
