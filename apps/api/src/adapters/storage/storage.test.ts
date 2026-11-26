@@ -64,20 +64,20 @@ describe('SupabaseFileStorage (unit)', () => {
 
   it('head reports size and mime, null when missing, and fails on other errors', async () => {
     let status = 200;
-    const f = fakeFetch(
-      () =>
-        new Response(null, {
-          status,
-          headers: { 'content-length': '2048', 'content-type': 'application/pdf; charset=binary' },
-        }),
-    );
+    let stored = 'application/pdf; charset=binary';
+    const f = fakeFetch(() => Response.json({ size: 2048, content_type: stored }, { status }));
     const s = new SupabaseFileStorage({
       url: 'https://ref.supabase.co',
       serviceKey: 'k',
       fetch: f.fn,
     });
     expect(await s.head('a.pdf')).toEqual({ sizeBytes: 2048, mime: 'application/pdf' });
-    expect(f.calls[0]?.init.method).toBe('HEAD');
+    // The stored type comes from the object metadata: download headers serve XML as text/plain.
+    expect(f.calls[0]?.url).toBe(
+      'https://ref.supabase.co/storage/v1/object/info/authenticated/invoices/a.pdf',
+    );
+    stored = 'application/xml';
+    expect(await s.head('a.xml')).toEqual({ sizeBytes: 2048, mime: 'application/xml' });
     status = 404;
     expect(await s.head('a.pdf')).toBeNull();
     status = 400;

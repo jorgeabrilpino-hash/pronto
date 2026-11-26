@@ -111,37 +111,44 @@ export class SupabaseFileStorage implements FileStorage {
     return `${this.base}${body.signedURL}`;
   }
 
-  /** Size and mime from the stored object's headers; Supabase does not report a sha256. */
+  /**
+   * Size and mime from the stored object's metadata. The download headers are not usable:
+   * Supabase serves XML as text/plain. Supabase does not report a sha256.
+   */
   async head(path: string): Promise<{ sizeBytes: number; mime: string } | null> {
     const res = await this.request(
-      'HEAD',
-      `/object/authenticated/${this.bucket}/${encodeObjectPath(path)}`,
+      'GET',
+      `/object/info/authenticated/${this.bucket}/${encodeObjectPath(path)}`,
       undefined,
       true,
     );
     if (res === null) return null;
-    const length = res.headers.get('content-length');
-    const mime = res.headers.get('content-type');
-    if (length === null || !/^\d+$/.test(length) || mime === null) {
+    const info = (await res.json().catch(() => null)) as {
+      size?: unknown;
+      content_type?: unknown;
+    } | null;
+    const size = info?.size;
+    const mime = info?.content_type;
+    if (typeof size !== 'number' || !Number.isInteger(size) || typeof mime !== 'string') {
       throw new StorageError('Storage did not report size and type', 502);
     }
-    return { sizeBytes: Number(length), mime: mime.split(';')[0]?.trim() ?? mime };
+    return { sizeBytes: size, mime: mime.split(';')[0]?.trim() ?? mime };
   }
 
   private async request(
-    method: 'POST' | 'HEAD',
+    method: 'GET' | 'POST',
     route: string,
     json?: unknown,
     allowNotFound?: false,
   ): Promise<Response>;
   private async request(
-    method: 'POST' | 'HEAD',
+    method: 'GET' | 'POST',
     route: string,
     json: unknown,
     allowNotFound: true,
   ): Promise<Response | null>;
   private async request(
-    method: 'POST' | 'HEAD',
+    method: 'GET' | 'POST',
     route: string,
     json?: unknown,
     allowNotFound = false,
