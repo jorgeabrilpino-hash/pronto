@@ -49,13 +49,21 @@ function renderAt(path: string) {
 }
 
 const ownPath = () => screen.getByRole('region', { name: 'Ya tengo billetera' });
-const newPath = () => screen.getByRole('region', { name: 'Aún no tengo billetera' });
+const newPath = () =>
+  screen.getByRole('region', { name: /Aún no tengo billetera|Mi cuenta de prueba/ });
 const currentDot = () =>
   screen
     .getAllByRole('button', { name: /^Ver anuncio \d de \d$/ })
     .findIndex((dot) => dot.getAttribute('aria-current') === 'true');
 
 describe('a forgotten PIN', () => {
+  it('a browser that already has a test account says so in the title', async () => {
+    mocks.localAddress.mockResolvedValue('GTEST');
+    renderAt('/entrar');
+    expect(await screen.findByRole('region', { name: 'Mi cuenta de prueba' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Aún no tengo billetera' })).toBeNull();
+  });
+
   it('deletes the test account only after confirming, then offers a new one', async () => {
     mocks.localAddress.mockResolvedValue('GTEST');
     mocks.forget.mockClear();

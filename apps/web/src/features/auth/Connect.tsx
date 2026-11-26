@@ -179,7 +179,7 @@ export function Connect() {
 
       <Choice
         id="no-wallet"
-        title="Aún no tengo billetera"
+        title={local ? 'Mi cuenta de prueba' : 'Aún no tengo billetera'}
         icon={<IconBolt />}
         need={
           local
