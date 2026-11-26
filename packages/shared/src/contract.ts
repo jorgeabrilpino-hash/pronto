@@ -121,6 +121,24 @@ export const VerifyResponseSchema = z.object({
   company: CompanySchema.nullable(),
 });
 
+/** Email or Google sign-in. The identity lives in Supabase Auth; Pronto never sees passwords. */
+export const IdentityTokenRequestSchema = z.object({
+  accessToken: z.string().min(20).max(8192),
+});
+/** Without a linked wallet there is no Pronto session yet. */
+export const AuthExchangeResponseSchema = z.discriminatedUnion('linked', [
+  z.object({ linked: z.literal(false), email: z.string() }),
+  z.object({
+    linked: z.literal(true),
+    email: z.string(),
+    wallet: StellarAddressSchema,
+    token: z.string().min(1),
+    expiresAt: IsoDateTimeSchema,
+    company: CompanySchema.nullable(),
+  }),
+]);
+export const AuthLinkResponseSchema = z.object({ email: z.string(), wallet: StellarAddressSchema });
+
 export const LookupQuerySchema = z
   .object({ code: CompanyCodeSchema.optional(), ruc: RucSchema.optional() })
   .refine((q) => (q.code === undefined) !== (q.ruc === undefined), {

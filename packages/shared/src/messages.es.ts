@@ -36,4 +36,13 @@ export const MESSAGES_ES = {
   NOT_FOUND: { message: 'Esa dirección no existe', action: 'Volver' },
   PAYLOAD_TOO_LARGE: { message: 'Enviaste demasiados datos', action: 'Corregir' },
   FEATURE_UNAVAILABLE: { message: 'Esta función todavía no está disponible', action: 'Volver' },
+  IDENTITY_INVALID: { message: 'Tu inicio de sesión venció', action: 'Entrar de nuevo' },
+  ACCOUNT_ALREADY_LINKED: {
+    message: 'Este correo ya está unido a otra billetera',
+    action: 'Volver',
+  },
+  WALLET_ALREADY_LINKED: {
+    message: 'Esta billetera ya está unida a otro correo',
+    action: 'Volver',
+  },
 } satisfies Record<ErrorCode, UserMessage>;

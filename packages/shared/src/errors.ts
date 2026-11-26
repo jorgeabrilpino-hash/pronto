@@ -29,6 +29,10 @@ export const ERROR_CODES = [
   'NOT_FOUND',
   'PAYLOAD_TOO_LARGE',
   'FEATURE_UNAVAILABLE',
+  // Email or Google identities linked to a wallet.
+  'IDENTITY_INVALID',
+  'ACCOUNT_ALREADY_LINKED',
+  'WALLET_ALREADY_LINKED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -57,6 +61,9 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
   NOT_FOUND: 404,
   PAYLOAD_TOO_LARGE: 413,
   FEATURE_UNAVAILABLE: 503,
+  IDENTITY_INVALID: 401,
+  ACCOUNT_ALREADY_LINKED: 409,
+  WALLET_ALREADY_LINKED: 409,
 };
 
 export class DomainError extends Error {
