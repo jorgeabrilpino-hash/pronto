@@ -414,6 +414,26 @@ describe('security fixes', () => {
     expect(r.acceptedAt).not.toBeNull();
   });
 
+  it('keeps the accept receipt even if a refresh saw the acceptance first', async () => {
+    const { k, draft, supplier, buyer } = await prepared();
+    const id = draft.offerIdHex;
+    k.a.chain.setOffer(id, await k.chainMatching(id, 'accepted'));
+    // The buyer's list refresh records the status before the supplier sends the hash.
+    const seen = await k.uc.reconcileOffer.execute(buyer.actor, id);
+    expect([seen.chainStatus, seen.txAccept, seen.acceptedAt]).toEqual(['accepted', null, null]);
+    k.a.chain.setTransaction(TX('4'), 'SUCCESS', inv(k, id, 'create_offer'));
+    const wrong = await k.uc.reconcileOffer.execute(supplier.actor, id, { txHash: TX('4') });
+    expect(wrong.txAccept).toBeNull();
+    expect(k.a.audit.kinds()).toContain('TX_EVIDENCE_REJECTED');
+    k.a.chain.setTransaction(TX('5'), 'SUCCESS', inv(k, id, 'accept'));
+    const reads = k.a.chain.getOfferCalls;
+    const r = await k.uc.reconcileOffer.execute(supplier.actor, id, { txHash: TX('5') });
+    expect([r.chainStatus, r.txAccept]).toEqual(['accepted', TX('5')]);
+    expect(r.acceptedAt).not.toBeNull();
+    // A final status is never re-read or changed.
+    expect(k.a.chain.getOfferCalls).toBe(reads);
+  });
+
   it('a FAILED transaction is rejected evidence too', async () => {
     const { k, draft, buyer } = await prepared();
     const id = draft.offerIdHex;

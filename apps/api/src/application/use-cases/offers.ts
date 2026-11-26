@@ -150,7 +150,8 @@ export class PrepareOffer {
 /**
  * 12 ReconcileOffer (section 8). Reads the current contract state first, verifies it
  * against the draft and only then writes. The browser's word is never trusted.
- * - Accepted and reclaimed offers are final and returned unchanged: idempotent.
+ * - Accepted and reclaimed offers are final: the status never changes. A missing tx hash can still
+ *   be added later, with the same evidence check.
  * - A `failed` offer younger than 7 days is re-read: if the chain holds a matching offer
  *   (contract id, buyer, supplier, face, net) it takes the real status and is audited as
  *   OFFER_RECOVERED_AFTER_FAILED; otherwise it stays failed.
@@ -202,7 +203,9 @@ export class ReconcileOffer implements OfferRefresher {
     actorCompanyId: string | null,
     txHash: string | undefined,
   ): Promise<Offer> {
-    if (offer.chainStatus === 'accepted' || offer.chainStatus === 'reclaimed') return offer;
+    if (offer.chainStatus === 'accepted' || offer.chainStatus === 'reclaimed') {
+      return this.addMissingEvidence(offer, offer.chainStatus, actorCompanyId, txHash);
+    }
     const now = this.deps.clock.now();
     if (
       offer.chainStatus === 'failed' &&
@@ -313,6 +316,24 @@ export class ReconcileOffer implements OfferRefresher {
       data: { to: onChain.status },
     });
     return recovered;
+  }
+
+  /**
+   * A final offer never changes status, but a refresh may have recorded it before the hash
+   * arrived. The same evidence check applies; nothing else is read or written.
+   */
+  private async addMissingEvidence(
+    offer: Offer,
+    status: 'accepted' | 'reclaimed',
+    actorCompanyId: string | null,
+    txHash: string | undefined,
+  ): Promise<Offer> {
+    const stored = status === 'accepted' ? offer.txAccept : offer.txReclaim;
+    if (txHash === undefined || stored !== null) return offer;
+    const patch: OfferPatch = {};
+    await this.applyEvidence(patch, offer, status, txHash, actorCompanyId);
+    if (Object.keys(patch).length === 0) return offer;
+    return this.deps.offers.update(offer.offerIdHex, patch);
   }
 
   /** Adds the tx hash to the patch only when it proves this offer's call on our contract. */
