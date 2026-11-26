@@ -27,11 +27,38 @@ function horizon(): Horizon.Server {
   return new Horizon.Server(HORIZON_URL);
 }
 
+const FRIENDBOT = 'https://friendbot.stellar.org';
+
+function isUnknownAccount(error: unknown): boolean {
+  const e = error as { name?: string; response?: { status?: number } } | null;
+  return e?.response?.status === 404 || e?.name === 'NotFoundError';
+}
+
+/** XLM for fees from the testnet faucet. Only the public address is sent. */
+export async function fundWithFriendbot(address: string): Promise<void> {
+  if (env.useMocks) return;
+  let res: Response;
+  try {
+    res = await fetch(`${FRIENDBOT}/?addr=${encodeURIComponent(address)}`);
+  } catch {
+    throw new NetworkError();
+  }
+  // 400 is what Friendbot answers for an account that already exists.
+  if (!res.ok && res.status !== 400) throw new NetworkError();
+}
+
 export async function getFunds(address: string): Promise<Funds> {
   if (env.useMocks) {
     return mockFunds.get(address) ?? { xlm: '10000', usdc: null };
   }
-  const account = await horizon().loadAccount(address);
+  const account = await horizon()
+    .loadAccount(address)
+    .catch((error: unknown) => {
+      if (isUnknownAccount(error)) return null;
+      throw error;
+    });
+  // A new wallet does not exist on testnet until someone funds it.
+  if (account === null) return { xlm: '0', usdc: null };
   let xlm = '0';
   let usdc: string | null = null;
   for (const b of account.balances) {
@@ -51,7 +78,12 @@ export async function activateUsdc(address: string): Promise<void> {
     return;
   }
   const server = horizon();
-  const account = await server.loadAccount(address);
+  // A wallet testnet has never seen gets its XLM first (testnet only: Friendbot).
+  const account = await server.loadAccount(address).catch(async (error: unknown) => {
+    if (!isUnknownAccount(error) || env.networkPassphrase !== Networks.TESTNET) throw error;
+    await fundWithFriendbot(address);
+    return server.loadAccount(address);
+  });
   const tx = new TransactionBuilder(account, {
     fee: BASE_FEE,
     networkPassphrase: env.networkPassphrase,

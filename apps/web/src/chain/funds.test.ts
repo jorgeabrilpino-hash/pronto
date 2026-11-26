@@ -11,7 +11,14 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NetworkError } from '@/api/errors';
 import { WalletError } from '@/wallet/types';
-import { getFunds, getTestUsdc, sendMaxFor, TestUsdcError, USDC_ISSUER } from './funds';
+import {
+  activateUsdc,
+  getFunds,
+  getTestUsdc,
+  sendMaxFor,
+  TestUsdcError,
+  USDC_ISSUER,
+} from './funds';
 
 const { envMock, sign } = vi.hoisted(() => ({
   envMock: { useMocks: false, networkPassphrase: 'Test SDF Network ; September 2015' },
@@ -69,6 +76,34 @@ beforeEach(() => {
   horizon = spies();
 });
 afterEach(() => vi.restoreAllMocks());
+
+describe('a wallet that testnet has never seen', () => {
+  const notFound = () => Object.assign(new Error('Not Found'), { response: { status: 404 } });
+
+  it('shows zero XLM and no USDC instead of failing', async () => {
+    horizon.load.mockRejectedValueOnce(notFound());
+    await expect(getFunds(address)).resolves.toEqual({ xlm: '0', usdc: null });
+  });
+
+  it('other Horizon failures are still errors', async () => {
+    horizon.load.mockRejectedValueOnce(new Error('boom'));
+    await expect(getFunds(address)).rejects.toThrow('boom');
+  });
+
+  it('gets its XLM from Friendbot before activating USDC', async () => {
+    trustline = false;
+    horizon.load.mockRejectedValueOnce(notFound());
+    const friendbot = vi.fn(async (_url: string) => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', friendbot);
+    await activateUsdc(address);
+    expect(friendbot).toHaveBeenCalledTimes(1);
+    expect(String(friendbot.mock.calls[0]?.[0])).toBe(
+      `https://friendbot.stellar.org/?addr=${address}`,
+    );
+    expect(submitted(0).operations[0]?.type).toBe('changeTrust');
+    vi.unstubAllGlobals();
+  });
+});
 
 describe('sendMaxFor', () => {
   it('adds 5 percent with 7-decimal bigint math, rounding up', () => {
