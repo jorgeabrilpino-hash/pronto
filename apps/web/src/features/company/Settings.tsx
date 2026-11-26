@@ -15,7 +15,7 @@ import { shortWallet } from '@/lib/format';
 const LINKS: Array<[string, string]> = [
   ['/cartera', 'Mi cartera'],
   ['/mi-codigo', 'Mi código'],
-  ['/contactos', 'Contactos'],
+  ['/contactos', 'Mis socios'],
   ['/red', 'Pronto en la red'],
   ['/como-funciona', 'Cómo funciona'],
 ];

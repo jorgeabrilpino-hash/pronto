@@ -206,7 +206,7 @@ describe('other doors to the wallet', () => {
     expect(screen.getByRole('link', { name: 'Mi cartera' })).toHaveAttribute('href', '/cartera');
     await user.click(screen.getByRole('button', { name: 'Copiar dirección' }));
     expect(await navigator.clipboard.readText()).toBe(SUPPLIER_ADDRESS);
-    for (const name of ['Mi código', 'Contactos', 'Pronto en la red', 'Cómo funciona']) {
+    for (const name of ['Mi código', 'Mis socios', 'Pronto en la red', 'Cómo funciona']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
     expect(screen.getByRole('checkbox')).toBeChecked();

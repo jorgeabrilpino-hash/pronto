@@ -96,7 +96,7 @@ describe('home', () => {
       'buyer',
       [
         ['Por pagar', '/facturas?tab=pagar'],
-        ['Contactos', '/contactos'],
+        ['Mis socios', '/contactos'],
         ['Cartera', '/cartera'],
       ],
     ],

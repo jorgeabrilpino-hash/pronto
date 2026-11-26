@@ -12,7 +12,7 @@ interface Action {
 const NEW: Action = { to: '/facturas/nueva', label: 'Nueva factura', icon: IconPlus };
 const TO_PAY: Action = { to: '/facturas?tab=pagar', label: 'Por pagar', icon: IconList };
 const MY_CODE: Action = { to: '/mi-codigo', label: 'Mi código', icon: IconQr };
-const CONTACTS: Action = { to: '/contactos', label: 'Contactos', icon: IconUsers };
+const CONTACTS: Action = { to: '/contactos', label: 'Mis socios', icon: IconUsers };
 const WALLET: Action = { to: '/cartera', label: 'Cartera', icon: IconWallet };
 
 const ACTIONS: Record<Profile, Action[]> = {

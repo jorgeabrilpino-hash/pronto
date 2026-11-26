@@ -12,6 +12,7 @@ import { Screen } from '@/components/Screen';
 import { codeFromScan } from '@/features/code/scan';
 import { messageFor } from '@/lib/messages';
 import { shareInvite } from './invite';
+import { PartnerPicker } from './PartnerPicker';
 
 interface Props {
   initialCode?: string | undefined;
@@ -92,6 +93,15 @@ export function StepClient({ initialCode, onNext }: Props) {
           <p className="font-semibold">{found.legalName}</p>
           <p className="tabular text-sm text-muted">RUC {found.ruc}</p>
         </div>
+      ) : null}
+      {!found && !query.trim() ? (
+        <PartnerPicker
+          onPick={(company) => {
+            setError(null);
+            setQuery(company.code);
+            setFound(company);
+          }}
+        />
       ) : null}
       {self ? <ErrorNotice error={{ code: 'SELF_INVOICE' }} /> : null}
       {error ? (
