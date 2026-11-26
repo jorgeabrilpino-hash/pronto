@@ -10,10 +10,13 @@ import { PROMOS } from './PromoCarousel';
 const mocks = vi.hoisted(() => ({
   localAddress: vi.fn(async (): Promise<string | null> => null),
   setWalletKind: vi.fn(),
+  forget: vi.fn(async () => undefined),
   signIn: vi.fn(),
 }));
 
-vi.mock('@/wallet/local', () => ({ localWallet: { address: mocks.localAddress } }));
+vi.mock('@/wallet/local', () => ({
+  localWallet: { address: mocks.localAddress, forget: mocks.forget },
+}));
 vi.mock('@/wallet', () => ({ setWalletKind: mocks.setWalletKind }));
 vi.mock('../signIn', () => ({
   signIn: mocks.signIn,
@@ -51,6 +54,35 @@ const currentDot = () =>
   screen
     .getAllByRole('button', { name: /^Ver anuncio \d de \d$/ })
     .findIndex((dot) => dot.getAttribute('aria-current') === 'true');
+
+describe('a forgotten PIN', () => {
+  it('deletes the test account only after confirming, then offers a new one', async () => {
+    mocks.localAddress.mockResolvedValue('GTEST');
+    mocks.forget.mockClear();
+    const router = renderAt('/entrar');
+    await userEvent.click(await within(newPath()).findByRole('button', { name: 'Olvidé mi PIN' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(/clave de recuperación/);
+    expect(dialog).toHaveTextContent(/RUC/);
+    expect(mocks.forget).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Borrar y crear otra' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/cuenta-prueba'));
+    expect(mocks.forget).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('how to create a Varial wallet', () => {
+  it('is explained inside the app, with the official link', async () => {
+    renderAt('/entrar');
+    await userEvent.click(screen.getByText('¿Cómo creo mi billetera Varial?'));
+    expect(ownPath()).toHaveTextContent(/frase de recuperación/);
+    expect(ownPath()).toHaveTextContent(/Testnet/);
+    expect(within(ownPath()).getByRole('link', { name: /varialwallet.com/ })).toHaveAttribute(
+      'href',
+      'https://varialwallet.com',
+    );
+  });
+});
 
 describe('retry after a failed sign-in', () => {
   it('retries the same wallet: a failed test account never switches to the extension', async () => {
