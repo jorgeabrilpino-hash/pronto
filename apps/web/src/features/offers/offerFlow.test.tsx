@@ -69,6 +69,14 @@ describe('offer lifecycle through the screens', () => {
     queryClient.clear();
     await loginAs(ADDR.supplier);
     renderAt(`/cobrar/${id}`);
+    // Before collecting, the supplier sees what waiting is worth and what they give up.
+    const terms = await screen.findByRole('region', { name: 'Antes de decidir' });
+    const text = (terms.textContent ?? '').replaceAll(' ', ' ').replaceAll(' ', ' ');
+    expect(text).toContain('Si cobras hoy985,00 USDC');
+    expect(text).toContain('Si esperas al ');
+    expect(text).toContain('1 000,00 USDC');
+    expect(text).toContain('Cedes15,00 USDC (1,5 %)');
+    expect(text).toMatch(/equivale a 18,5 % anual/);
     await userEvent.click(await screen.findByRole('button', { name: /Cobrar 985,00/ }));
     expect(await screen.findByText('Confirmado')).toBeInTheDocument();
     await waitFor(async () => expect((await api.invoice(id)).displayStatus).toBe('collected'));

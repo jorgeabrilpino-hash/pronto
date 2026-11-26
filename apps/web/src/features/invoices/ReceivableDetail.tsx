@@ -15,6 +15,7 @@ import { canSupply, profileOf } from '@/features/shell/centralAction';
 import { formatUsdc } from '@/lib/money';
 import { InvoiceCard } from './InvoiceCard';
 import { normalizeAmount } from './new/StepData';
+import { OfferTerms } from './OfferTerms';
 import { useInvoice } from './useInvoices';
 
 function ResendSheet({
@@ -126,6 +127,7 @@ export function ReceivableDetail() {
       ) : (
         <div className="h-64 rounded-card bg-line/60" aria-busy="true" />
       )}
+      {inv?.displayStatus === 'offer_open' ? <OfferTerms inv={inv} /> : null}
       {inv?.displayStatus === 'rejected' && inv.rejectionReason ? (
         <p className="rounded-card border border-danger bg-danger-tint p-4 text-danger">
           {inv.rejectionReason}
