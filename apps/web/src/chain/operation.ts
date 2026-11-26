@@ -50,16 +50,17 @@ function hexToBytes(hex: string): Uint8Array {
   return Uint8Array.from(hex.match(/../g) ?? [], (h) => Number.parseInt(h, 16));
 }
 
-function args(p: OpParams) {
+export function contractArgs(p: OpParams) {
   const id = nativeToScVal(hexToBytes(p.offerIdHex), { type: 'bytes' });
   if (p.kind !== 'create') return [id];
   if (!p.buyer || !p.supplier || p.face === undefined || p.net === undefined || !p.expiresAt) {
     throw new ChainError('failed');
   }
+  // Same order as the contract: offer_id first.
   return [
+    id,
     new Address(p.buyer).toScVal(),
     new Address(p.supplier).toScVal(),
-    id,
     nativeToScVal(p.face, { type: 'i128' }),
     nativeToScVal(p.net, { type: 'i128' }),
     nativeToScVal(BigInt(Math.floor(Date.parse(p.expiresAt) / 1000)), { type: 'u64' }),
@@ -87,7 +88,7 @@ export async function runOperation(
     fee: BASE_FEE,
     networkPassphrase: env.networkPassphrase,
   })
-    .addOperation(new Contract(env.contractId).call(FN[p.kind], ...args(p)))
+    .addOperation(new Contract(env.contractId).call(FN[p.kind], ...contractArgs(p)))
     .setTimeout(180)
     .build();
   const sim = await server.simulateTransaction(built);
