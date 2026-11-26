@@ -1,27 +1,40 @@
 import { Networks, StellarWalletsKit } from '@creit.tech/stellar-wallets-kit';
 import { VARIAL_ID, VarialModule } from '@creit.tech/stellar-wallets-kit/modules/varial';
 import { env } from '@/lib/env';
-import { WalletError, type WalletPort } from './types';
+import { WalletError, type WalletErrorKind, type WalletPort } from './types';
 
 let ready = false;
+const varial = new VarialModule();
 
 function init(): void {
   if (ready) return;
-  StellarWalletsKit.init({ network: Networks.TESTNET, modules: [new VarialModule()] });
+  StellarWalletsKit.init({ network: Networks.TESTNET, modules: [varial] });
   StellarWalletsKit.setWallet(VARIAL_ID);
   ready = true;
+}
+
+/** The network the wallet is set to, or null when it cannot say. */
+async function walletNetwork(): Promise<string | null> {
+  try {
+    return (await varial.getNetwork()).networkPassphrase;
+  } catch {
+    return null;
+  }
 }
 
 /** Varial (Freighter renamed) through Stellar Wallets Kit, TESTNET only. */
 export const kitWallet: WalletPort = {
   async connect() {
     init();
+    let address: string;
     try {
-      const { address } = await StellarWalletsKit.fetchAddress();
-      return address;
+      ({ address } = await StellarWalletsKit.fetchAddress());
     } catch (cause) {
-      throw new WalletError(isMissing(cause) ? 'missing' : 'rejected', cause);
+      throw new WalletError(classify(cause), cause);
     }
+    const network = await walletNetwork();
+    if (network !== null && network !== Networks.TESTNET) throw new WalletError('network');
+    return address;
   },
   async sign(xdr, address) {
     init();
@@ -32,7 +45,7 @@ export const kitWallet: WalletPort = {
       });
       return signedTxXdr;
     } catch (cause) {
-      throw new WalletError('rejected', cause);
+      throw new WalletError(classify(cause), cause);
     }
   },
   async disconnect() {
@@ -41,6 +54,13 @@ export const kitWallet: WalletPort = {
   },
 };
 
-function isMissing(e: unknown): boolean {
-  return /not (installed|available|found)|no wallet|unavailable/i.test(String(e));
+/** The kit throws plain objects ({ code, message }), so String(error) says nothing. */
+function classify(error: unknown): WalletErrorKind {
+  const message = (error as { message?: unknown } | null)?.message;
+  const text = typeof message === 'string' ? message : String(error);
+  if (/not connected|not (installed|available|found)|no wallet|unavailable/i.test(text)) {
+    return 'missing';
+  }
+  if (/reject|declin|denied|cancel|not allowed|closed/i.test(text)) return 'rejected';
+  return 'failed';
 }

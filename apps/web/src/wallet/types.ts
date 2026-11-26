@@ -6,10 +6,12 @@ export interface WalletPort {
   disconnect(): Promise<void>;
 }
 
-/** The wallet is missing, locked, or the user rejected the prompt. */
+export type WalletErrorKind = 'missing' | 'rejected' | 'network' | 'failed';
+
+/** Not installed, declined by the person, on another network, or any other wallet failure. */
 export class WalletError extends Error {
-  readonly kind: 'missing' | 'rejected';
-  constructor(kind: 'missing' | 'rejected', cause?: unknown) {
+  readonly kind: WalletErrorKind;
+  constructor(kind: WalletErrorKind, cause?: unknown) {
     super(kind, { cause });
     this.name = 'WalletError';
     this.kind = kind;
