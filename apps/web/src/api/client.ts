@@ -23,14 +23,33 @@ function buildUrl(path: string, query?: Record<string, string | undefined>): str
   return s ? `${url}?${s}` : url;
 }
 
+let borrowed: string | undefined;
+
+/**
+ * Sends the request that `call` starts with another account's token, without touching the
+ * session. `request` reads it before its first await, so it must be started synchronously:
+ * wrap one `api.*` call, never a function that awaits something first. A refused borrowed
+ * token never ends the signed-in session.
+ */
+export function withToken<T>(token: string, call: () => T): T {
+  const previous = borrowed;
+  borrowed = token;
+  try {
+    return call();
+  } finally {
+    borrowed = previous;
+  }
+}
+
 export async function request<S extends z.ZodType>(
   path: string,
   opts: RequestOptions<S>,
 ): Promise<z.output<S>> {
+  const override = borrowed;
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   if (opts.auth !== false) {
-    const token = sessionStore.get()?.token;
+    const token = override ?? sessionStore.get()?.token;
     if (token) headers.authorization = `Bearer ${token}`;
   }
 
@@ -53,7 +72,7 @@ export async function request<S extends z.ZodType>(
     const parsed = ErrorBodySchema.safeParse(json);
     if (parsed.success) {
       const { code, message, details } = parsed.data.error;
-      if (code === 'UNAUTHENTICATED') sessionStore.set(null);
+      if (code === 'UNAUTHENTICATED' && override === undefined) sessionStore.set(null);
       throw new ApiError(code, res.status, message, details);
     }
     throw new ApiError('INTERNAL', res.status);

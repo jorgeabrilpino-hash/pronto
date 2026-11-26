@@ -8,20 +8,25 @@ import { Welcome } from '../Welcome';
 import { PROMOS } from './PromoCarousel';
 
 const mocks = vi.hoisted(() => ({
-  localAddress: vi.fn(async (): Promise<string | null> => null),
   setWalletKind: vi.fn(),
-  forget: vi.fn(async () => undefined),
   signIn: vi.fn(),
 }));
 
-vi.mock('@/wallet/local', () => ({
-  localWallet: { address: mocks.localAddress, forget: mocks.forget },
-}));
 vi.mock('@/wallet', () => ({ setWalletKind: mocks.setWalletKind }));
 vi.mock('../signIn', () => ({
   signIn: mocks.signIn,
   nextRoute: (s: { company: unknown }) => (s.company ? '/app' : '/registro'),
 }));
+vi.mock('@/lib/env', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/env')>();
+  return {
+    env: {
+      ...original.env,
+      supabaseUrl: 'http://supabase.test',
+      supabasePublishableKey: 'test-publishable-key',
+    },
+  };
+});
 
 function stubReducedMotion(reduced: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -40,7 +45,6 @@ function renderAt(path: string) {
       { path: '/como-funciona', element: <HowItWorks /> },
       { path: '/app', element: <p>app</p> },
       { path: '/registro', element: <p>registro</p> },
-      { path: '/cuenta-prueba', element: <p>cuenta de prueba</p> },
     ],
     { initialEntries: [path] },
   );
@@ -48,66 +52,14 @@ function renderAt(path: string) {
   return router;
 }
 
-const ownPath = () => screen.getByRole('region', { name: 'Ya tengo billetera' });
-const newPath = () =>
-  screen.getByRole('region', { name: /Aún no tengo billetera|Mi cuenta de prueba/ });
+const walletPath = () => screen.getByRole('region', { name: 'Con tu billetera' });
+const walletButton = () => screen.getByRole('button', { name: 'Continuar con mi billetera' });
 const currentDot = () =>
   screen
     .getAllByRole('button', { name: /^Ver anuncio \d de \d$/ })
     .findIndex((dot) => dot.getAttribute('aria-current') === 'true');
 
-describe('a forgotten PIN', () => {
-  it('a browser that already has a test account says so in the title', async () => {
-    mocks.localAddress.mockResolvedValue('GTEST');
-    renderAt('/entrar');
-    expect(await screen.findByRole('region', { name: 'Mi cuenta de prueba' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Aún no tengo billetera' })).toBeNull();
-  });
-
-  it('deletes the test account only after confirming, then offers a new one', async () => {
-    mocks.localAddress.mockResolvedValue('GTEST');
-    mocks.forget.mockClear();
-    const router = renderAt('/entrar');
-    await userEvent.click(await within(newPath()).findByRole('button', { name: 'Olvidé mi PIN' }));
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent(/clave de recuperación/);
-    expect(dialog).toHaveTextContent(/RUC/);
-    expect(mocks.forget).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Borrar y crear otra' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/cuenta-prueba'));
-    expect(mocks.forget).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('how to create a Varial wallet', () => {
-  it('is explained inside the app, with the official link', async () => {
-    renderAt('/entrar');
-    await userEvent.click(screen.getByText('¿Cómo creo mi billetera Varial?'));
-    expect(ownPath()).toHaveTextContent(/frase de recuperación/);
-    expect(ownPath()).toHaveTextContent(/Testnet/);
-    expect(within(ownPath()).getByRole('link', { name: /varialwallet.com/ })).toHaveAttribute(
-      'href',
-      'https://varialwallet.com',
-    );
-  });
-});
-
-describe('retry after a failed sign-in', () => {
-  it('retries the same wallet: a failed test account never switches to the extension', async () => {
-    mocks.localAddress.mockResolvedValue('GTEST');
-    mocks.signIn.mockRejectedValue(new Error('cancelled'));
-    renderAt('/entrar');
-    await userEvent.click(
-      await within(newPath()).findByRole('button', { name: 'Entrar con mi cuenta de prueba' }),
-    );
-    await userEvent.click(await within(newPath()).findByRole('button', { name: 'Reintentar' }));
-    await waitFor(() => expect(mocks.signIn).toHaveBeenCalledTimes(2));
-    expect(mocks.setWalletKind.mock.calls).toEqual([['local'], ['local']]);
-  });
-});
-
 beforeEach(() => {
-  mocks.localAddress.mockReset().mockResolvedValue(null);
   mocks.setWalletKind.mockReset();
   mocks.signIn.mockReset().mockResolvedValue({ company: { code: 'PR-AAAAAA' } });
   stubReducedMotion(false);
@@ -118,69 +70,80 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('how to create a Varial wallet', () => {
+  it('is explained inside the app, collapsed, with the official link', async () => {
+    renderAt('/entrar');
+    const summary = screen.getByText('¿Cómo creo mi billetera Varial?');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    await userEvent.click(summary);
+    expect(walletPath()).toHaveTextContent(/frase de recuperación/);
+    expect(walletPath()).toHaveTextContent(/Testnet/);
+    expect(walletPath()).toHaveTextContent('«Continuar con mi billetera»');
+    expect(walletPath()).not.toHaveTextContent(/de prueba/);
+    expect(within(walletPath()).getByRole('link', { name: /varialwallet.com/ })).toHaveAttribute(
+      'href',
+      'https://varialwallet.com',
+    );
+  });
+});
+
 describe('sign-in choices', () => {
-  it('shows both paths, each with its own action and requirements', async () => {
+  const ways = () =>
+    Array.from(screen.getByRole('main').querySelectorAll('a, button')).filter(
+      (el) => !el.closest('details'),
+    );
+
+  it('offers five long buttons, in order, ending with the demo account', () => {
     renderAt('/entrar');
-    await waitFor(() => expect(mocks.localAddress).toHaveBeenCalled());
-
-    expect(
-      within(ownPath()).getByRole('button', { name: 'Conectar mi billetera' }),
-    ).toBeInTheDocument();
-    expect(ownPath()).toHaveTextContent(/Varial \(antes Freighter\)/);
-    expect(ownPath()).toHaveTextContent(/extensión/);
-    expect(ownPath()).toHaveTextContent(/computadora/);
-    expect(ownPath()).toHaveTextContent(/Testnet/);
-    expect(
-      within(newPath()).getByRole('link', { name: 'Crear mi cuenta de prueba' }),
-    ).toHaveAttribute('href', '/cuenta-prueba');
-    expect(newPath()).toHaveTextContent(/PIN de 6 dígitos/);
-    expect(newPath()).toHaveTextContent(/solo en este dispositivo/);
-    expect(newPath()).toHaveTextContent(/sin valor real/i);
-    expect(screen.queryByText(/WalletConnect/i)).toBeNull();
+    expect(ways().map((el) => el.textContent)).toEqual([
+      'Continuar con mi billetera',
+      'Continuar con Google',
+      'Registrarme con correo',
+      'Iniciar sesión',
+      'Probar la cuenta demo',
+    ]);
+    for (const way of ways()) expect(way.className).toContain('w-full');
+    expect(screen.getByRole('link', { name: 'Registrarme con correo' })).toHaveAttribute(
+      'href',
+      '/registrarme',
+    );
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute(
+      'href',
+      '/iniciar-sesion',
+    );
+    expect(screen.getByRole('link', { name: 'Probar la cuenta demo' })).toHaveAttribute(
+      'href',
+      '/demo',
+    );
   });
 
-  it('answers whether you can register and what signing does', async () => {
+  it('keeps orange for the wallet only', () => {
     renderAt('/entrar');
-    await waitFor(() => expect(mocks.localAddress).toHaveBeenCalled());
-    const main = screen.getByRole('main');
-    expect(main).toHaveTextContent('Sí, puedes registrarte');
-    expect(main).toHaveTextContent('No hay correo ni contraseña: tu billetera es tu cuenta.');
-    expect(main).toHaveTextContent('Firmar solo prueba que es tuya. No mueve dinero.');
-    expect(main).toHaveTextContent(/ya tiene empresa, entras directo/i);
-    expect(main).toHaveTextContent(/RUC, razón social, rubro y perfil/);
+    expect(ways().filter((el) => el.className.includes('bg-signal'))).toEqual([walletButton()]);
   });
 
-  it('offers entering with the test account that already lives in this browser', async () => {
-    mocks.localAddress.mockResolvedValue('GLOCAL');
-    const router = renderAt('/entrar');
-    const enter = await within(
-      await screen.findByRole('region', { name: 'Aún no tengo billetera' }),
-    ).findByRole('button', { name: 'Entrar con mi cuenta de prueba' });
-    expect(screen.queryByRole('link', { name: 'Crear mi cuenta de prueba' })).toBeNull();
-    expect(
-      within(ownPath()).getByRole('button', { name: 'Conectar mi billetera' }),
-    ).toBeInTheDocument();
-
-    await userEvent.click(enter);
-    expect(mocks.setWalletKind).toHaveBeenCalledWith('local');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
+  it('no longer offers the PIN test account', () => {
+    renderAt('/entrar');
+    expect(screen.getByRole('main').textContent).not.toMatch(/PIN|cuenta de prueba|WalletConnect/i);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('connecting your own wallet signs in with the kit and sends a new one to register', async () => {
+  it('connecting your wallet signs in with the kit and sends a new one to register', async () => {
     mocks.signIn.mockResolvedValue({ company: null });
     const router = renderAt('/entrar');
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar mi billetera' }));
+    await userEvent.click(walletButton());
     expect(mocks.setWalletKind).toHaveBeenCalledWith('kit');
     await waitFor(() => expect(router.state.location.pathname).toBe('/registro'));
   });
 
-  it('shows the error next to the path that failed and retries', async () => {
+  it('shows the error next to the wallet button and retries the same action', async () => {
     mocks.signIn.mockRejectedValueOnce(new Error('boom'));
     const router = renderAt('/entrar');
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar mi billetera' }));
-    const alert = await within(ownPath()).findByRole('alert');
+    await userEvent.click(walletButton());
+    const alert = await within(walletPath()).findByRole('alert');
     await userEvent.click(within(alert).getByRole('button'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
+    expect(mocks.setWalletKind.mock.calls).toEqual([['kit'], ['kit']]);
   });
 });
 

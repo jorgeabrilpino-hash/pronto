@@ -15,6 +15,10 @@ import { wallet } from '@/wallet';
 export const USDC_ISSUER = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
 const HORIZON_URL = 'https://horizon-testnet.stellar.org';
 
+/** Signs one transaction of `address`: the connected wallet, or a demo account's own key. */
+export type Signer = (xdr: string, address: string) => Promise<string>;
+const walletSigner: Signer = (xdr, address) => wallet.sign(xdr, address);
+
 export interface Funds {
   xlm: string;
   /** null while the account has no USDC trustline ("Falta activar"). */
@@ -23,13 +27,20 @@ export interface Funds {
 
 const mockFunds = new Map<string, Funds>();
 
+/** Mock mode only: what a withdrawal does to the pretend balance. */
+export function spendMockFunds(address: string, amount: bigint): void {
+  const cur = mockFunds.get(address);
+  if (cur?.usdc == null) return;
+  mockFunds.set(address, { ...cur, usdc: toMoneyString(parseMoney(cur.usdc) - amount) });
+}
+
 function horizon(): Horizon.Server {
   return new Horizon.Server(HORIZON_URL);
 }
 
 const FRIENDBOT = 'https://friendbot.stellar.org';
 
-function isUnknownAccount(error: unknown): boolean {
+export function isUnknownAccount(error: unknown): boolean {
   const e = error as { name?: string; response?: { status?: number } } | null;
   return e?.response?.status === 404 || e?.name === 'NotFoundError';
 }
@@ -71,7 +82,7 @@ export async function getFunds(address: string): Promise<Funds> {
 }
 
 /** Adds the USDC trustline (a classic transaction signed by the wallet). */
-export async function activateUsdc(address: string): Promise<void> {
+export async function activateUsdc(address: string, sign: Signer = walletSigner): Promise<void> {
   if (env.useMocks) {
     const cur = mockFunds.get(address) ?? { xlm: '10000', usdc: null };
     mockFunds.set(address, { ...cur, usdc: '5000' });
@@ -91,7 +102,7 @@ export async function activateUsdc(address: string): Promise<void> {
     .addOperation(Operation.changeTrust({ asset: new Asset('USDC', USDC_ISSUER) }))
     .setTimeout(180)
     .build();
-  const signed = await wallet.sign(tx.toXDR(), address);
+  const signed = await sign(tx.toXDR(), address);
   await server.submitTransaction(TransactionBuilder.fromXDR(signed, env.networkPassphrase));
 }
 
@@ -143,7 +154,10 @@ async function cheapestPath(server: Horizon.Server, usdc: Asset) {
  * itself (the destination is always the signing address) with a capped XLM spend.
  * Resolves with the transaction hash, or null in mock mode.
  */
-export async function getTestUsdc(address: string): Promise<string | null> {
+export async function getTestUsdc(
+  address: string,
+  sign: Signer = walletSigner,
+): Promise<string | null> {
   if (env.networkPassphrase !== Networks.TESTNET) throw new TestUsdcError('not_testnet');
 
   if (env.useMocks) {
@@ -158,7 +172,7 @@ export async function getTestUsdc(address: string): Promise<string | null> {
   const usdc = new Asset('USDC', USDC_ISSUER);
   // Quote before signing anything: with no path there is nothing to ask the owner for.
   const { sendMax, path } = await cheapestPath(server, usdc);
-  if ((await getFunds(address)).usdc === null) await activateUsdc(address);
+  if ((await getFunds(address)).usdc === null) await activateUsdc(address, sign);
 
   const account = await server.loadAccount(address);
   const tx = new TransactionBuilder(account, {
@@ -177,7 +191,7 @@ export async function getTestUsdc(address: string): Promise<string | null> {
     )
     .setTimeout(180)
     .build();
-  const signed = await wallet.sign(tx.toXDR(), address);
+  const signed = await sign(tx.toXDR(), address);
   try {
     const sent = await server.submitTransaction(
       TransactionBuilder.fromXDR(signed, env.networkPassphrase),

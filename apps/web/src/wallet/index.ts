@@ -2,25 +2,21 @@ import { env } from '@/lib/env';
 import { mockWallet } from './mock';
 import type { WalletPort } from './types';
 
-export type WalletKind = 'kit' | 'local';
+/** `kit` is a real wallet; `demo` is the valueless one-tap demo. */
+export type WalletKind = 'kit' | 'demo';
 
 const KIND = 'pronto.wallet';
 
 export function walletKind(): WalletKind {
   try {
-    return localStorage.getItem(KIND) === 'local' ? 'local' : 'kit';
+    // Anything unknown is treated as a real wallet.
+    return localStorage.getItem(KIND) === 'demo' ? 'demo' : 'kit';
   } catch {
     return 'kit';
   }
 }
 
-/** Drops the decrypted test key, whatever wallet is selected right now. */
-export async function lockTestAccount(): Promise<void> {
-  (await import('./local')).localWallet.lock();
-}
-
 export function setWalletKind(kind: WalletKind): void {
-  if (kind !== 'local') void lockTestAccount();
   try {
     localStorage.setItem(KIND, kind);
   } catch {
@@ -28,9 +24,10 @@ export function setWalletKind(kind: WalletKind): void {
   }
 }
 
-/** One interface for both: the local test account, or Varial/Freighter through the kit. */
+/** One interface for both: Varial/Freighter through the kit, or the demo. */
 async function impl(): Promise<WalletPort> {
-  if (walletKind() === 'local') return (await import('./local')).localWallet.port;
+  // The demo signs for real (testnet) also when the API is mocked.
+  if (walletKind() === 'demo') return (await import('./demo')).demoWallet;
   if (env.useMocks) return mockWallet;
   return (await import('./kit')).kitWallet;
 }
@@ -47,8 +44,6 @@ export const wallet: WalletPort = {
     return w.sign(xdr, address);
   },
   async disconnect() {
-    // Independent of the stored choice: the test key is always locked.
-    await lockTestAccount();
     await (await impl()).disconnect();
   },
 };

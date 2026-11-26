@@ -1,6 +1,8 @@
 import {
   AttachmentSchema,
   AttachmentUrlResponseSchema,
+  AuthExchangeResponseSchema,
+  AuthLinkResponseSchema,
   ChallengeResponseSchema,
   CompanyPageSchema,
   CompanySchema,
@@ -45,6 +47,21 @@ export const api = {
       body: { address, signedXdr },
       schema: VerifyResponseSchema,
       auth: false,
+    }),
+  /** Trades an email or Google identity for a Pronto session, if a wallet is joined to it. */
+  authExchange: (accessToken: string) =>
+    request('/auth/exchange', {
+      method: 'POST',
+      body: { accessToken },
+      schema: AuthExchangeResponseSchema,
+      auth: false,
+    }),
+  /** Joins that identity to the wallet of the current Pronto session. */
+  authLink: (accessToken: string) =>
+    request('/auth/link', {
+      method: 'POST',
+      body: { accessToken },
+      schema: AuthLinkResponseSchema,
     }),
 
   // Companies

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useSession } from '@/api/session';
 import { ErrorNotice } from '@/components/ErrorNotice';
 import { Screen } from '@/components/Screen';
+import { activeDemoSession } from '@/demo/mode';
 import { useInvoices } from '@/features/invoices/useInvoices';
 import { canBuy, canSupply, profileOf } from '@/features/shell/centralAction';
 import { buildMovements } from '@/lib/movements';
@@ -48,6 +49,11 @@ export function Home() {
 
   return (
     <Screen title={session?.company?.legalName ?? 'Pronto'} back={false}>
+      {activeDemoSession(session) ? (
+        <p className="self-start rounded-full border-2 border-ink bg-stellar px-3 py-1 text-sm font-semibold">
+          Cuenta demo · dinero de prueba
+        </p>
+      ) : null}
       <BalanceCard address={session?.address ?? ''} />
       <QuickActions profile={profile} />
 

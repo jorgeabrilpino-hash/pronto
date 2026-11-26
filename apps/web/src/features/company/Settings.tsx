@@ -7,6 +7,8 @@ import { Button, LinkButton } from '@/components/Button';
 import { ErrorNotice } from '@/components/ErrorNotice';
 import { IconChevron } from '@/components/icons';
 import { Screen } from '@/components/Screen';
+import { DemoControls } from '@/demo/DemoControls';
+import { activeDemoSession } from '@/demo/mode';
 import { ProfileCards } from '@/features/auth/ProfileCards';
 import { signOut } from '@/features/auth/signIn';
 import { CopyAddress } from '@/features/wallet/CopyAddress';
@@ -80,15 +82,19 @@ export function Settings() {
           </LinkButton>
         ))}
       </nav>
-      <Button
-        variant="secondary"
-        onClick={async () => {
-          await signOut();
-          navigate('/', { replace: true });
-        }}
-      >
-        Cerrar sesión
-      </Button>
+      {activeDemoSession(session) ? (
+        <DemoControls />
+      ) : (
+        <Button
+          variant="secondary"
+          onClick={async () => {
+            await signOut();
+            navigate('/', { replace: true });
+          }}
+        >
+          Cerrar sesión
+        </Button>
+      )}
     </Screen>
   );
 }

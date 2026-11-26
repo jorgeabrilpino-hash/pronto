@@ -10,7 +10,7 @@ export function messageFor(code: ErrorCode): UserMessage {
 export const WALLET_MESSAGES = {
   missing: {
     message:
-      'No encontramos Varial en este navegador. Instálala en Chrome, Firefox o Brave, o crea tu cuenta de prueba.',
+      'No encontramos Varial en este navegador. Instálala en Chrome, Firefox o Brave, o prueba la cuenta demo.',
     action: 'Reintentar',
   },
   rejected: { message: 'No autorizaste la solicitud en tu billetera', action: 'Reintentar' },

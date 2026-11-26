@@ -1,238 +1,142 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { useSession } from '@/api/session';
 import { Button, LinkButton } from '@/components/Button';
-import { ErrorNotice } from '@/components/ErrorNotice';
 import { IconBolt, IconWallet } from '@/components/icons';
 import { Screen } from '@/components/Screen';
-import { Sheet } from '@/components/Sheet';
-import { setWalletKind, type WalletKind } from '@/wallet';
+import { IdentityError } from '@/identity/errors';
+import { startGoogle } from '@/identity/google';
+import { pendingIdentity } from '@/identity/pending';
+import { isIdentityConfigured } from '@/identity/supabase';
+import { setWalletKind } from '@/wallet';
+import { AccessNotice } from './access/AccessNotice';
+import { useReturnPath } from './access/returnPath';
+import { VarialGuide } from './access/VarialGuide';
 import { nextRoute, signIn } from './signIn';
 
-async function hasTestAccount(): Promise<boolean> {
-  try {
-    const { localWallet } = await import('@/wallet/local');
-    return (await localWallet.address()) !== null;
-  } catch {
-    return false;
-  }
-}
+/** Full width, one height: every way in looks like the same kind of choice. */
+const LONG = 'h-[52px] w-full';
 
-/** One of the two ways in: what you need, what happens, one button. */
-function Choice({
-  id,
-  title,
-  icon,
-  need,
-  happens,
-  note,
-  delay,
-  children,
-}: {
-  id: string;
-  title: string;
-  icon: ReactNode;
-  need: string;
-  happens: string;
-  note?: string | undefined;
-  delay: number;
-  children: ReactNode;
-}) {
+const UNAVAILABLE = 'No disponible en esta instalación.';
+
+function Way({ hint, children }: { hint: string; children: ReactNode }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="rise flex flex-col gap-3 rounded-card border-2 border-ink bg-card p-4 shadow-hard"
-      style={{ animationDelay: `${delay}ms` }}
-    >
-      <h2 id={id} className="display flex items-center gap-3 text-[20px]">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-card">
-          {icon}
-        </span>
-        {title}
-      </h2>
-      <dl className="flex flex-col gap-2 text-[15px]">
-        <div>
-          <dt className="label text-muted">Necesitas</dt>
-          <dd>{need}</dd>
-        </div>
-        <div>
-          <dt className="label text-muted">Qué pasa</dt>
-          <dd>{happens}</dd>
-        </div>
-      </dl>
-      {note ? <p className="text-sm text-muted">{note}</p> : null}
+    <div className="flex flex-col gap-1.5">
       {children}
-    </section>
+      <p className="text-sm text-muted">{hint}</p>
+    </div>
   );
 }
 
-/** How to get a Varial wallet, for someone who has never had one. Pronto never asks for keys. */
-function VarialGuide() {
-  return (
-    <details className="rounded-card border-2 border-ink bg-paper px-3 py-2 text-[15px]">
-      <summary className="min-h-11 cursor-pointer content-center font-semibold">
-        ¿Cómo creo mi billetera Varial?
-      </summary>
-      <ol className="flex list-decimal flex-col gap-2 pb-2 pl-5">
-        <li>
-          En tu computadora, instala la extensión desde{' '}
-          <a
-            href="https://varialwallet.com"
-            target="_blank"
-            rel="noreferrer"
-            className="font-semibold underline underline-offset-4"
-          >
-            varialwallet.com
-          </a>{' '}
-          (Chrome, Firefox o Brave).
-        </li>
-        <li>Ábrela, elige crear una billetera nueva y define una contraseña.</li>
-        <li>
-          Anota tu frase de recuperación y guárdala fuera de internet. Pronto nunca te la pedirá.
-        </li>
-        <li>En Varial, cambia la red a Testnet.</li>
-        <li>
-          Vuelve aquí, toca «Conectar mi billetera» y aprueba las solicitudes. Luego, en Cartera,
-          activa USDC y pide USDC de prueba.
-        </li>
-      </ol>
-    </details>
-  );
-}
-
-/** Entrar = connect a wallet: your own one, or a testnet account created here. */
+/** Entrar: wallet, Google, email, and the demo account at the end. */
 export function Connect() {
   const navigate = useNavigate();
   const session = useSession();
-  const [local, setLocal] = useState(false);
-  const [busy, setBusy] = useState<WalletKind | null>(null);
-  const [failure, setFailure] = useState<{ kind: WalletKind; error: unknown } | null>(null);
+  const from = useReturnPath();
+  const [busy, setBusy] = useState<'wallet' | 'google' | null>(null);
+  const [walletError, setWalletError] = useState<unknown>(null);
+  const [googleError, setGoogleError] = useState<unknown>(null);
+  const emailReady = isIdentityConfigured();
 
-  const [forgetting, setForgetting] = useState(false);
+  if (session) return <Navigate to={nextRoute(session, from)} replace />;
 
-  useEffect(() => {
-    void hasTestAccount().then(setLocal);
-  }, []);
-
-  if (session) return <Navigate to={nextRoute(session)} replace />;
-
-  async function enter(kind: WalletKind) {
-    setBusy(kind);
-    setFailure(null);
-    setWalletKind(kind);
+  async function enterWithWallet() {
+    setBusy('wallet');
+    setWalletError(null);
+    setGoogleError(null);
+    setWalletKind('kit');
     try {
-      navigate(nextRoute(await signIn()), { replace: true });
+      const signed = await signIn();
+      // Signing in with the wallet needs no email: drop one that was still waiting.
+      pendingIdentity.clear();
+      navigate(nextRoute(signed, from), { replace: true });
     } catch (e) {
-      setFailure({ kind, error: e });
+      setWalletError(e);
       setBusy(null);
     }
   }
 
-  /** A forgotten PIN cannot be reset: the key is encrypted with it. Start over. */
-  async function startOver() {
-    const { localWallet } = await import('@/wallet/local');
-    await localWallet.forget();
-    setLocal(false);
-    setForgetting(false);
-    navigate('/cuenta-prueba');
+  async function enterWithGoogle() {
+    setBusy('google');
+    setGoogleError(null);
+    setWalletError(null);
+    try {
+      await startGoogle(from);
+    } catch (e) {
+      setGoogleError(e);
+    }
+    // Also after a redirect: coming back with the browser must not find it still loading.
+    setBusy(null);
   }
 
-  /** Shown inside the card that failed, so it is next to the button that was tapped. */
-  const notice = (kind: WalletKind) =>
-    failure?.kind === kind ? (
-      <ErrorNotice error={failure.error} onAction={() => enter(kind)} />
-    ) : null;
+  const googleOff = googleError instanceof IdentityError && googleError.kind === 'google_off';
+
+  /** An email screen, or a disabled button when this installation cannot offer it. */
+  const emailWay = (to: string, label: string, hint: string) => (
+    <Way hint={emailReady ? hint : UNAVAILABLE}>
+      {emailReady ? (
+        <LinkButton to={to} state={{ from }} variant="secondary" className={LONG}>
+          {label}
+        </LinkButton>
+      ) : (
+        <Button variant="secondary" className={LONG} disabled>
+          {label}
+        </Button>
+      )}
+    </Way>
+  );
 
   return (
     <Screen title="Entrar" back="/">
-      <section className="rise flex flex-col gap-2 rounded-card border-2 border-ink bg-ink p-4 text-paper">
-        <h2 className="display text-[22px]">Sí, puedes registrarte.</h2>
-        <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px]">
-          <li>No hay correo ni contraseña: tu billetera es tu cuenta.</li>
-          <li>Firmar solo prueba que es tuya. No mueve dinero.</li>
-          <li>Si esa billetera ya tiene empresa, entras directo.</li>
-          <li>Si es nueva, registras tu empresa en un paso: RUC, razón social, rubro y perfil.</li>
-        </ul>
+      <section aria-label="Con tu billetera" className="rise flex flex-col gap-2">
+        <Button
+          className={LONG}
+          onClick={enterWithWallet}
+          loading={busy === 'wallet'}
+          loadingLabel="Conectando…"
+          disabled={busy !== null}
+        >
+          <IconWallet />
+          Continuar con mi billetera
+        </Button>
+        <p className="text-sm text-muted">
+          Varial en tu computadora, en Testnet. Firmar no mueve dinero.
+        </p>
+        {walletError ? <AccessNotice error={walletError} onAction={enterWithWallet} /> : null}
+        <VarialGuide />
       </section>
 
-      <Choice
-        id="own-wallet"
-        title="Ya tengo billetera"
-        icon={<IconWallet />}
-        need="La extensión Varial (antes Freighter) en el navegador de tu computadora, en la red Testnet."
-        happens="Autorizas la conexión y firmas un mensaje de acceso."
-        note="¿Estás en el celular? Usa la opción de abajo."
-        delay={120}
-      >
-        <Button
-          variant={local ? 'secondary' : 'primary'}
-          className="w-full"
-          onClick={() => enter('kit')}
-          loading={busy === 'kit'}
-          loadingLabel="Conectando…"
-        >
-          Conectar mi billetera
-        </Button>
-        {notice('kit')}
-        <VarialGuide />
-      </Choice>
-
-      <Choice
-        id="no-wallet"
-        title={local ? 'Mi cuenta de prueba' : 'Aún no tengo billetera'}
-        icon={<IconBolt />}
-        need={
-          local
-            ? 'El PIN de 6 dígitos de la cuenta de prueba que ya está en este navegador.'
-            : 'Solo un PIN de 6 dígitos que tú eliges.'
-        }
-        happens={
-          local
-            ? 'Entras con esa cuenta de Testnet. Vive solo en este dispositivo y es sin valor real.'
-            : 'Creamos una cuenta de prueba de Testnet en este navegador, protegida con tu PIN. Vive solo en este dispositivo y es sin valor real.'
-        }
-        note={local ? undefined : 'Antes de entrar, guardas tu clave de recuperación.'}
-        delay={240}
-      >
-        {local ? (
+      <div className="rise flex flex-col gap-4" style={{ animationDelay: '120ms' }}>
+        <Way hint={emailReady ? 'Después unes tu billetera a esa cuenta.' : UNAVAILABLE}>
           <Button
-            className="w-full"
-            onClick={() => enter('local')}
-            loading={busy === 'local'}
-            loadingLabel="Entrando…"
+            variant="secondary"
+            className={LONG}
+            onClick={enterWithGoogle}
+            loading={busy === 'google'}
+            loadingLabel="Abriendo Google…"
+            disabled={!emailReady || busy !== null}
           >
-            Entrar con mi cuenta de prueba
+            Continuar con Google
           </Button>
-        ) : (
-          <LinkButton to="/cuenta-prueba" variant="secondary" className="w-full">
-            Crear mi cuenta de prueba
-          </LinkButton>
-        )}
-        {notice('local')}
-        {local ? (
-          <Button variant="text" className="w-full" onClick={() => setForgetting(true)}>
-            Olvidé mi PIN
-          </Button>
-        ) : null}
-      </Choice>
-      <Sheet
-        open={forgetting}
-        title="¿Borrar esta cuenta de prueba?"
-        onClose={() => setForgetting(false)}
+          {googleError ? (
+            <AccessNotice error={googleError} onAction={googleOff ? undefined : enterWithGoogle} />
+          ) : null}
+        </Way>
+        {emailWay('/registrarme', 'Registrarme con correo', 'Después unes tu billetera.')}
+        {emailWay('/iniciar-sesion', 'Iniciar sesión', 'Con tu correo y contraseña.')}
+      </div>
+
+      <div
+        className="rise mt-2 border-t-2 border-dashed border-ink pt-6"
+        style={{ animationDelay: '240ms' }}
       >
-        <p className="text-[15px]">
-          El PIN no se puede restablecer. La cuenta se borrará de este navegador y, sin tu clave de
-          recuperación, no podrás recuperar ni sus fondos de prueba.
-        </p>
-        <p className="text-[15px]">
-          La empresa que registraste queda ligada a esa billetera: en la cuenta nueva tendrás que
-          registrarte con otro RUC.
-        </p>
-        <Button onClick={() => void startOver()}>Borrar y crear otra</Button>
-        <Button variant="text" onClick={() => setForgetting(false)}>
-          Cancelar
-        </Button>
-      </Sheet>
+        <Way hint="Entras de frente, sin datos. Todo es de ejemplo.">
+          <LinkButton to="/demo" variant="secondary" className={LONG}>
+            <IconBolt />
+            Probar la cuenta demo
+          </LinkButton>
+        </Way>
+      </div>
     </Screen>
   );
 }

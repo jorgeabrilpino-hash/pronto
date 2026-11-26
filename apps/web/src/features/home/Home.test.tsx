@@ -9,8 +9,10 @@ import { api } from '@/api/endpoints';
 import { sessionStore } from '@/api/session';
 import { getFunds } from '@/chain/funds';
 import { buildMovements } from '@/lib/movements';
+import { rucFrom } from '@/lib/ruc';
 import { resetMockApi, server } from '@/mocks/server';
 import { ADDR, loginAs, logout } from '@/test/helpers';
+import { createDemoKeys, forgetDemoKeys } from '@/wallet/demo';
 import { Home } from './Home';
 
 vi.mock('@/chain/funds', async (orig) => ({
@@ -26,6 +28,8 @@ beforeEach(() => {
 afterEach(() => {
   logout();
   server.resetHandlers();
+  forgetDemoKeys();
+  localStorage.clear();
 });
 afterAll(() => server.close());
 
@@ -229,6 +233,36 @@ describe('home', () => {
     expect(router.state.location.search).toBe('?tab=cobrar');
     expect(plain(summary)).toContain('7 860,50 USDC');
   });
+
+  it('labels the demo account as demo money', async () => {
+    localStorage.setItem('pronto.wallet', 'demo');
+    const address = createDemoKeys().me.publicKey();
+    await loginAs(address);
+    sessionStore.setCompany(
+      await api.registerCompany({
+        ruc: rucFrom('2077000001'),
+        legalName: 'Demo Taller Andino SAC',
+        sector: 'Demostración',
+        profile: 'both',
+      }),
+    );
+    renderHome();
+    expect(await screen.findByText('Cuenta demo · dinero de prueba')).toBeInTheDocument();
+  });
+
+  it.each(['kit', 'demo'])(
+    'never labels a real account nor offers it test money (stored kind: %s)',
+    async (kind) => {
+      localStorage.setItem('pronto.wallet', kind);
+      createDemoKeys();
+      await signInAs(ADDR.supplier);
+      renderHome();
+      await screen.findByText('Requiere tu acción');
+      expect(screen.queryByText(/Cuenta demo/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /de prueba/i })).toBeNull();
+      expect(screen.queryByRole('link', { name: /grifo|faucet|de prueba/i })).toBeNull();
+    },
+  );
 
   it('shows one sentence and a retry when the invoices cannot be read', async () => {
     await signInAs(ADDR.supplier);

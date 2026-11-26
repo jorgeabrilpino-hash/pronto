@@ -8,6 +8,7 @@ import {
 } from '@stellar/stellar-sdk';
 import { env } from '@/lib/env';
 import { wallet } from '@/wallet';
+import type { Signer } from './funds';
 
 export type OpKind = 'create' | 'accept' | 'reclaim';
 export type StepId = 'prepare' | 'sign' | 'send' | 'confirm';
@@ -73,13 +74,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * One contract call with the CLAUDE.md pattern: fresh account, setTimeout(180), simulate,
  * assemble, sign with the wallet, send, poll getTransaction with a limit. Success only
  * with status SUCCESS. Never two transactions at once from the same account.
+ * `sign` is for an account other than the connected wallet (the demo partner).
  */
 export async function runOperation(
   p: OpParams,
   onStep: (s: StepId, txHash?: string) => void,
+  sign: Signer = (xdr, address) => wallet.sign(xdr, address),
 ): Promise<string> {
   onStep('prepare');
-  if (env.useMocks) return runMock(p, onStep);
+  if (env.useMocks) return runMock(p, onStep, sign);
   if (!env.contractId) throw new ChainError('failed');
 
   const server = new rpc.Server(env.rpcUrl);
@@ -96,7 +99,7 @@ export async function runOperation(
   const prepared = rpc.assembleTransaction(built, sim).build();
 
   onStep('sign');
-  const signedXdr = await wallet.sign(prepared.toXDR(), p.address);
+  const signedXdr = await sign(prepared.toXDR(), p.address);
 
   onStep('send');
   const sent = await server.sendTransaction(
@@ -114,11 +117,15 @@ export async function runOperation(
   throw new ChainError('timeout', sent.hash);
 }
 
-async function runMock(p: OpParams, onStep: (s: StepId, txHash?: string) => void): Promise<string> {
+async function runMock(
+  p: OpParams,
+  onStep: (s: StepId, txHash?: string) => void,
+  sign: Signer,
+): Promise<string> {
   const { applyChainOperation } = await import('@/mocks/db');
   await sleep(500);
   onStep('sign');
-  await wallet.sign(`mock-tx:${p.kind}`, p.address);
+  await sign(`mock-tx:${p.kind}`, p.address);
   onStep('send');
   await sleep(500);
   const hash = applyChainOperation(p.kind, p.offerIdHex);

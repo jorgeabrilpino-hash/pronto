@@ -26,7 +26,7 @@ export function Register() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
-  if (!session) return <Navigate to="/" replace />;
+  if (!session) return <Navigate to="/entrar" replace />;
   const company = session.company;
 
   if (company) {

@@ -218,6 +218,20 @@ describe('getTestUsdc', () => {
     expect(horizon.submit).not.toHaveBeenCalled();
   });
 
+  it('signs with the signer it is given instead of the connected wallet', async () => {
+    trustline = false;
+    const other = vi.fn(async (xdr: string, _address: string) => xdr);
+    await getTestUsdc(address, other);
+    expect(other.mock.calls.map((c) => c[1])).toEqual([address, address]);
+    expect(sign).not.toHaveBeenCalled();
+
+    trustline = false;
+    other.mockClear();
+    await activateUsdc(address, other);
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(sign).not.toHaveBeenCalled();
+  });
+
   it('adds 200 to the mock balance in mock mode', async () => {
     envMock.useMocks = true;
     await getTestUsdc(address);

@@ -15,11 +15,14 @@ const FAILURES: Record<TestUsdcFailure, string> = {
   failed: 'La compra no se confirmó. Revisa tu saldo y vuelve a intentarlo',
 };
 
-function failureText(error: unknown): string {
+export function testUsdcFailureText(error: unknown): string {
   return error instanceof TestUsdcError ? FAILURES[error.kind] : userMessage(error).message;
 }
 
-/** Test USDC without leaving the app. The Circle faucet appears only if this fails. */
+/**
+ * Demo accounts only. Test USDC without leaving the app; the Circle faucet appears only
+ * if this fails.
+ */
 export function TestUsdcButton({
   address,
   variant = 'primary',
@@ -61,7 +64,7 @@ export function TestUsdcButton({
         <div className="flex flex-col gap-3 rounded-card border-2 border-danger bg-card p-4">
           <p role="alert" className="flex items-start gap-2 font-semibold text-danger">
             <IconAlert className="shrink-0" />
-            <span>{failureText(buy.error)}</span>
+            <span>{testUsdcFailureText(buy.error)}</span>
           </p>
           <a
             href={FAUCET_URL}

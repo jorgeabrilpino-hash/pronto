@@ -1,6 +1,8 @@
 import {
   AttachmentSchema,
   AttachmentUrlResponseSchema,
+  AuthExchangeResponseSchema,
+  AuthLinkResponseSchema,
   ChallengeRequestSchema,
   ChallengeResponseSchema,
   CompanyPageSchema,
@@ -10,6 +12,7 @@ import {
   DomainError,
   HealthSchema,
   HTTP_STATUS,
+  IdentityTokenRequestSchema,
   InvoiceSchema,
   IsoDateTimeSchema,
   ListContactsQuerySchema,
@@ -97,6 +100,20 @@ function route<S extends z.ZodType>(
 
 const param = (ctx: Ctx, name: string) => ctx.params[name] ?? '';
 
+/** Email -> wallet joined to it. There is no identity provider behind the mock. */
+const identityLinks = new Map<string, string>();
+
+/** Test helper: forget every joined email. */
+export function resetMockIdentities(): void {
+  identityLinks.clear();
+}
+
+/** A token written as `mock-identity:<email>` stands for that email. */
+async function identityOf(ctx: Ctx): Promise<string> {
+  const { accessToken } = IdentityTokenRequestSchema.parse(await ctx.body());
+  return /^mock-identity:(.+)$/.exec(accessToken)?.[1] ?? 'demo@pronto.test';
+}
+
 export const handlers = [
   route('get', '/health', HealthSchema, () => ({
     status: 'ok' as const,
@@ -110,6 +127,25 @@ export const handlers = [
   route('post', '/auth/verify', VerifyResponseSchema, async (c) => {
     const b = VerifyRequestSchema.parse(await c.body());
     return db.verifyChallenge(b.address, b.signedXdr);
+  }),
+  route('post', '/auth/exchange', AuthExchangeResponseSchema, async (c) => {
+    const email = await identityOf(c);
+    const wallet = identityLinks.get(email);
+    if (!wallet) return { linked: false, email };
+    const { challengeXdr } = db.requestChallenge(wallet);
+    const session = db.verifyChallenge(wallet, `signed:${challengeXdr}`);
+    return { linked: true, email, wallet, ...session };
+  }),
+  route('post', '/auth/link', AuthLinkResponseSchema, async (c) => {
+    if (!c.address) throw new DomainError('UNAUTHENTICATED');
+    const email = await identityOf(c);
+    const joined = identityLinks.get(email);
+    if (joined && joined !== c.address) throw new DomainError('ACCOUNT_ALREADY_LINKED');
+    for (const [other, wallet] of identityLinks) {
+      if (wallet === c.address && other !== email) throw new DomainError('WALLET_ALREADY_LINKED');
+    }
+    identityLinks.set(email, c.address);
+    return { email, wallet: c.address };
   }),
 
   route(
