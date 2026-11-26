@@ -3,6 +3,7 @@
 // Nothing is ever committed. Skips itself when DATABASE_URL is missing (see vitest.setup.ts).
 // The scenarios mirror src/adapters/memory/memory.test.ts so both implementations prove the same.
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { DomainError } from '@pronto/shared';
 import { sql, type Transaction } from 'kysely';
 import type pg from 'pg';
@@ -186,6 +187,8 @@ describe('postgres connection and error mapping (unit)', () => {
       ['23505', 'companies_ruc_key', 'RUC_TAKEN'],
       ['23505', 'companies_wallet_key', 'WALLET_TAKEN'],
       ['23505', 'companies_code_key', 'INTERNAL'],
+      ['23505', 'account_links_pkey', 'ACCOUNT_ALREADY_LINKED'],
+      ['23505', 'account_links_wallet_key', 'WALLET_ALREADY_LINKED'],
     ];
     for (const [code, constraint, domain] of cases) {
       const out = mapDbError({ code, constraint });
@@ -197,6 +200,36 @@ describe('postgres connection and error mapping (unit)', () => {
     const fk = { code: '23503', constraint: 'invoices_buyer_id_fkey' };
     expect(mapDbError(fk)).toBe(fk);
     expect(mapDbError('x')).toBe('x');
+  });
+});
+
+describe('account_links migration (static, no database)', () => {
+  // The live checks are in supabase/tests; these hold the rules before the file is applied.
+  const text = readFileSync(
+    new URL('../../../../../supabase/migrations/20261126120000_account_links.sql', import.meta.url),
+    'utf8',
+  )
+    .replace(/--.*$/gm, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+
+  it('creates the table with its keys and the G address check', () => {
+    expect(text).toContain('create table public.account_links');
+    expect(text).toContain('user_id uuid not null');
+    expect(text).toContain('constraint account_links_pkey primary key (user_id)');
+    expect(text).toContain('constraint account_links_wallet_key unique (wallet)');
+    expect(text).toContain("check (wallet ~ '^g[a-z2-7]{55}$')");
+    expect(text).toContain('created_at timestamptz not null default now()');
+  });
+
+  it('enables RLS, adds no policy and revokes anon and authenticated', () => {
+    expect(text).toContain('alter table public.account_links enable row level security');
+    expect(text).not.toContain('create policy');
+    expect(text).toContain('revoke all on all tables in schema public from anon, authenticated');
+    expect(text).toContain(
+      'alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated',
+    );
+    expect(text).not.toMatch(/\bgrant\b/);
   });
 });
 
@@ -231,6 +264,24 @@ describe.skipIf(!DATABASE_URL)('postgres adapters (real database, rolled back)',
       }),
     ).rejects.toBe(ROLLBACK);
   }
+
+  it('account links keep one wallet per user and one user per wallet', async () => {
+    await inRollback(async (a, trx) => {
+      const link = { userId: randomUUID(), wallet: `G${pick(B32, 55)}`, createdAt: NOW };
+      await a.accountLinks.insert(link);
+      expect(await a.accountLinks.byUser(link.userId)).toEqual(link);
+      expect(await a.accountLinks.byWallet(link.wallet)).toEqual(link);
+      expect(await a.accountLinks.byUser(randomUUID())).toBeNull();
+      expect(await a.accountLinks.byUser('nope')).toBeNull();
+      expect(await a.accountLinks.byWallet(`G${pick(B32, 55)}`)).toBeNull();
+      await rejectsWith(trx, 'ACCOUNT_ALREADY_LINKED', () =>
+        a.accountLinks.insert({ ...link, wallet: `G${pick(B32, 55)}` }),
+      );
+      await rejectsWith(trx, 'WALLET_ALREADY_LINKED', () =>
+        a.accountLinks.insert({ ...link, userId: randomUUID() }),
+      );
+    });
+  });
 
   it('companies enforce unique RUC, wallet and code and map not found', async () => {
     await inRollback(async (a, trx) => {

@@ -140,15 +140,28 @@ export function createHttpApp(options: HttpAppOptions): OpenAPIHono<HttpEnv> {
   v1.onError(onError);
   v1.openapi(r.healthRoute, health);
 
-  // 01, 02
-  v1.openapi(r.challengeRoute, async (c) => {
+  /** Rate limit identity of the caller; empty when no trusted IP is known. */
+  const clientContext = (c: Ctx) => {
     const ip = clientIp(c, options.socketIp);
-    const context = ip === undefined ? {} : { clientId: hashClientId(ip) };
-    return c.json(await uc.requestChallenge.execute(c.req.valid('json'), context), 200);
-  });
+    return ip === undefined ? {} : { clientId: hashClientId(ip) };
+  };
+
+  // 01, 02
+  v1.openapi(r.challengeRoute, async (c) =>
+    c.json(await uc.requestChallenge.execute(c.req.valid('json'), clientContext(c)), 200),
+  );
   v1.openapi(r.verifyRoute, async (c) =>
     c.json(await uc.verifyChallenge.execute(c.req.valid('json')), 200),
   );
+
+  // Email and Google accounts
+  v1.openapi(r.exchangeRoute, async (c) =>
+    c.json(await uc.exchangeIdentity.execute(c.req.valid('json'), clientContext(c)), 200),
+  );
+  v1.openapi(r.linkRoute, async (c) => {
+    const actor = await actorOf(c);
+    return c.json(await uc.linkAccount.execute(actor, c.req.valid('json')), 200);
+  });
 
   // 03, 04, 05, 14
   v1.openapi(r.registerCompanyRoute, async (c) => {

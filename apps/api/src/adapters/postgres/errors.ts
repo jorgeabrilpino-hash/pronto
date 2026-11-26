@@ -17,6 +17,8 @@ const BY_CONSTRAINT: Record<string, { code: ErrorCode; message?: string }> = {
   companies_ruc_key: { code: 'RUC_TAKEN' },
   companies_wallet_key: { code: 'WALLET_TAKEN' },
   companies_code_key: { code: 'INTERNAL', message: 'Company code collision' },
+  account_links_pkey: { code: 'ACCOUNT_ALREADY_LINKED' },
+  account_links_wallet_key: { code: 'WALLET_ALREADY_LINKED' },
 };
 
 interface PgError {

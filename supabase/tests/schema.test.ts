@@ -1,7 +1,7 @@
 // Schema constraint tests against the real (remote) Postgres. No Docker.
 // Every test runs inside BEGIN ... ROLLBACK; each expected failure runs inside a SAVEPOINT so the
 // transaction stays usable. Nothing is ever committed. Needs DATABASE_URL (see supabase/scripts/db.mjs).
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Client, DatabaseError } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +20,7 @@ const RESTRICT = '23001';
 const RANGE = '22003';
 
 const TABLES = [
+  'account_links',
   'attachments',
   'audit_events',
   'auth_challenges',
@@ -254,6 +255,45 @@ describe('auth_challenges', () => {
       row({ nonce: ok.nonce }),
       UNIQUE,
       'auth_challenges_pkey',
+    );
+  });
+});
+
+// ---- account_links -----------------------------------------------------------------------------
+
+describe('account_links', () => {
+  const row = (o: Record<string, unknown> = {}) => ({
+    user_id: randomUUID(),
+    wallet: `G${pick(ALPHABET_B32, 55)}`,
+    ...o,
+  });
+
+  it('accepts a valid link and stamps created_at', async () => {
+    const r = await insert('account_links', row());
+    expect(r.created_at).toBeInstanceOf(Date);
+  });
+
+  it.each([
+    ['a secret-looking S address', `S${'A'.repeat(55)}`],
+    ['a wallet with the wrong length', `G${'A'.repeat(54)}`],
+    ['a lowercase wallet', `g${'a'.repeat(55)}`],
+  ])('rejects %s', async (_label, wallet) => {
+    await expectViolation('account_links', row({ wallet }), CHECK, 'account_links_wallet_format');
+  });
+
+  it('keeps one wallet per user and one user per wallet', async () => {
+    const first = await insert('account_links', row());
+    await expectViolation(
+      'account_links',
+      row({ user_id: first.user_id }),
+      UNIQUE,
+      'account_links_pkey',
+    );
+    await expectViolation(
+      'account_links',
+      row({ wallet: first.wallet }),
+      UNIQUE,
+      'account_links_wallet_key',
     );
   });
 });

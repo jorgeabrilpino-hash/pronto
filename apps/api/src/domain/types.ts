@@ -21,6 +21,16 @@ export interface Company {
   createdAt: Date;
 }
 
+/**
+ * An email or Google identity (Supabase Auth user) tied to the wallet that signed for it.
+ * One wallet per user and one user per wallet. A link is never moved or deleted.
+ */
+export interface AccountLink {
+  userId: string;
+  wallet: string;
+  createdAt: Date;
+}
+
 export interface Invoice {
   id: string;
   supplierId: string;

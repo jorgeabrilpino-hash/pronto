@@ -27,6 +27,12 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AccountLinks {
+  created_at: Generated<Timestamp>;
+  user_id: string;
+  wallet: string;
+}
+
 export interface Attachments {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
@@ -151,6 +157,7 @@ export interface VContacts {
 }
 
 export interface DB {
+  account_links: AccountLinks;
   attachments: Attachments;
   audit_events: AuditEvents;
   auth_challenges: AuthChallenges;

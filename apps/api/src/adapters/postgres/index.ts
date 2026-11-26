@@ -2,12 +2,14 @@ import type { AttachmentKind, ChainStatus, InvoiceStatus, Profile, Role } from '
 import { DomainError } from '@pronto/shared';
 import { type Selectable, sql, type Updateable } from 'kysely';
 import type {
+  AccountLinks,
   Attachments,
   Companies,
   Invoices,
   Offers,
 } from '../../../../../supabase/generated/db';
 import type {
+  AccountLinkRepository,
   AttachmentRepository,
   AuditEvent,
   AuditLog,
@@ -22,7 +24,7 @@ import type {
   OfferRepository,
   RateLimiter,
 } from '../../application/ports';
-import type { Attachment, Company, Invoice, Offer } from '../../domain/types';
+import type { AccountLink, Attachment, Company, Invoice, Offer } from '../../domain/types';
 import { canonicalInvoiceNumber, formatMoney, parseMoney } from '../../domain/values';
 import type { Database } from './connection';
 import { mapped } from './errors';
@@ -483,6 +485,41 @@ export class PgAttachmentRepository implements AttachmentRepository {
   }
 }
 
+// ---- Account links ---------------------------------------------------------------------
+
+function toAccountLink(r: Selectable<AccountLinks>): AccountLink {
+  return { userId: r.user_id, wallet: r.wallet, createdAt: r.created_at };
+}
+
+export class PgAccountLinkRepository implements AccountLinkRepository {
+  constructor(private readonly db: Database) {}
+
+  async byUser(userId: string): Promise<AccountLink | null> {
+    if (!isUuid(userId)) return null;
+    return this.one('user_id', userId);
+  }
+  async byWallet(address: string): Promise<AccountLink | null> {
+    return this.one('wallet', address);
+  }
+  /** `account_links_pkey` and `account_links_wallet_key` map to the two linked errors. */
+  async insert(link: AccountLink): Promise<void> {
+    await mapped(() =>
+      this.db
+        .insertInto('account_links')
+        .values({ user_id: link.userId, wallet: link.wallet, created_at: link.createdAt })
+        .execute(),
+    );
+  }
+  private async one(column: 'user_id' | 'wallet', value: string): Promise<AccountLink | null> {
+    const row = await this.db
+      .selectFrom('account_links')
+      .selectAll()
+      .where(column, '=', value)
+      .executeTakeFirst();
+    return row === undefined ? null : toAccountLink(row);
+  }
+}
+
 // ---- Challenges, rate limits, audit -----------------------------------------------------
 
 export class PgChallengeStore implements ChallengeStore {
@@ -580,6 +617,7 @@ export interface PostgresAdapters {
   invoices: PgInvoiceRepository;
   offers: PgOfferRepository;
   attachments: PgAttachmentRepository;
+  accountLinks: PgAccountLinkRepository;
   challenges: PgChallengeStore;
   rateLimiter: PgRateLimiter;
   audit: PgAuditLog;
@@ -595,6 +633,7 @@ export function createPostgresAdapters(
     invoices: new PgInvoiceRepository(db),
     offers: new PgOfferRepository(db),
     attachments: new PgAttachmentRepository(db),
+    accountLinks: new PgAccountLinkRepository(db),
     challenges: new PgChallengeStore(db, deps.ids, clock),
     rateLimiter: new PgRateLimiter(db, clock),
     audit: new PgAuditLog(db),

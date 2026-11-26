@@ -1,5 +1,13 @@
 import type { InvoiceStatus, Role } from '@pronto/shared';
-import type { Amount, Attachment, ChainOffer, Company, Invoice, Offer } from '../../domain/types';
+import type {
+  AccountLink,
+  Amount,
+  Attachment,
+  ChainOffer,
+  Company,
+  Invoice,
+  Offer,
+} from '../../domain/types';
 
 /**
  * Ports: the interfaces the core needs from the outside world (BACKEND_PLAN section 6).
@@ -132,6 +140,30 @@ export interface TokenClaims {
 export interface TokenService {
   issue(claims: TokenClaims, ttlSeconds: number): Promise<{ token: string; expiresAt: Date }>;
   verify(token: string): Promise<TokenClaims | null>;
+}
+
+/** A verified email or Google user. Pronto never sees its password. */
+export interface Identity {
+  userId: string;
+  email: string;
+}
+
+export interface IdentityProvider {
+  /**
+   * The user behind an access token, or null when the token is invalid or the user has no id
+   * or email. A provider failure throws; its error never carries keys or tokens.
+   */
+  verify(accessToken: string): Promise<Identity | null>;
+}
+
+export interface AccountLinkRepository {
+  byUser(userId: string): Promise<AccountLink | null>;
+  byWallet(address: string): Promise<AccountLink | null>;
+  /**
+   * Throws ACCOUNT_ALREADY_LINKED when the user has a link and WALLET_ALREADY_LINKED when the
+   * wallet has one. There is deliberately no update or delete.
+   */
+  insert(link: AccountLink): Promise<void>;
 }
 
 /** Data the extractor proposes. The server revalidates it and the user confirms it. */

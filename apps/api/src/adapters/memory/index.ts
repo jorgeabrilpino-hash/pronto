@@ -2,6 +2,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { InvoiceStatus, Role } from '@pronto/shared';
 import { DomainError } from '@pronto/shared';
 import type {
+  AccountLinkRepository,
   AttachmentRepository,
   AuditEvent,
   AuditLog,
@@ -14,6 +15,8 @@ import type {
   CompanyRepository,
   ExtractedInvoice,
   FileStorage,
+  Identity,
+  IdentityProvider,
   IdGenerator,
   InvoiceExtractor,
   InvoicePatch,
@@ -26,7 +29,14 @@ import type {
   TokenService,
 } from '../../application/ports';
 import { isActiveOffer } from '../../domain/invoice';
-import type { Attachment, ChainOffer, Company, Invoice, Offer } from '../../domain/types';
+import type {
+  AccountLink,
+  Attachment,
+  ChainOffer,
+  Company,
+  Invoice,
+  Offer,
+} from '../../domain/types';
 import { canonicalInvoiceNumber, generateCompanyCode } from '../../domain/values';
 
 /**
@@ -433,6 +443,46 @@ export class FakeTokenService implements TokenService {
   }
 }
 
+// ---- Identities --------------------------------------------------------------------
+
+/** Mirrors the table: primary key on the user, unique wallet, no update or delete. */
+export class InMemoryAccountLinkRepository implements AccountLinkRepository {
+  private readonly rows = new Map<string, AccountLink>();
+
+  async byUser(userId: string): Promise<AccountLink | null> {
+    const row = this.rows.get(userId);
+    return row === undefined ? null : copy(row);
+  }
+  async byWallet(address: string): Promise<AccountLink | null> {
+    for (const row of this.rows.values()) if (row.wallet === address) return copy(row);
+    return null;
+  }
+  async insert(link: AccountLink): Promise<void> {
+    if (this.rows.has(link.userId)) throw new DomainError('ACCOUNT_ALREADY_LINKED');
+    for (const row of this.rows.values()) {
+      if (row.wallet === link.wallet) throw new DomainError('WALLET_ALREADY_LINKED');
+    }
+    this.rows.set(link.userId, copy(link));
+  }
+}
+
+/** Knows only the tokens a test adds; every other token is invalid. */
+export class FakeIdentityProvider implements IdentityProvider {
+  private readonly users = new Map<string, Identity>();
+  unavailable = false;
+  calls = 0;
+
+  add(accessToken: string, identity: Identity): void {
+    this.users.set(accessToken, copy(identity));
+  }
+  async verify(accessToken: string): Promise<Identity | null> {
+    this.calls++;
+    if (this.unavailable) throw new Error('Identity provider unavailable');
+    const identity = this.users.get(accessToken);
+    return identity === undefined ? null : copy(identity);
+  }
+}
+
 // ---- Others ----------------------------------------------------------------------
 
 export class FakeInvoiceExtractor implements InvoiceExtractor {
@@ -490,6 +540,8 @@ export interface MemoryAdapters {
   challenges: InMemoryChallengeStore;
   signatures: FakeSignatureVerifier;
   tokens: FakeTokenService;
+  identity: FakeIdentityProvider;
+  accountLinks: InMemoryAccountLinkRepository;
   extractor: FakeInvoiceExtractor;
   rateLimiter: InMemoryRateLimiter;
   audit: InMemoryAuditLog;
@@ -511,6 +563,8 @@ export function createMemoryAdapters(start?: Date): MemoryAdapters {
     challenges: new InMemoryChallengeStore(clock, ids),
     signatures: new FakeSignatureVerifier(),
     tokens: new FakeTokenService(clock, ids),
+    identity: new FakeIdentityProvider(),
+    accountLinks: new InMemoryAccountLinkRepository(),
     extractor: new FakeInvoiceExtractor(),
     rateLimiter: new InMemoryRateLimiter(clock),
     audit: new InMemoryAuditLog(),

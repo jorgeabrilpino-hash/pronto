@@ -7,6 +7,7 @@ import {
   type HttpEnv,
   type SocketIp,
 } from '../adapters/http';
+import { SupabaseIdentityProvider } from '../adapters/identity';
 import { createMemoryAdapters, type MemoryAdapters } from '../adapters/memory';
 import { createDatabase, createPostgresAdapters } from '../adapters/postgres';
 import { FetchJsonRpcTransport, StellarChainReader } from '../adapters/stellar';
@@ -21,7 +22,8 @@ export { type AppEnv, allowedOrigins, DEV_ORIGINS, EnvError, EnvSchema, parseEnv
 
 /**
  * Composition root: the only place that knows every adapter. `createApp` wires the real ones
- * (Postgres, Supabase Storage, Stellar TESTNET RPC, JWT); `createTestApp` the memory ones.
+ * (Postgres, Supabase Storage and Auth, Stellar TESTNET RPC, JWT); `createTestApp` the memory
+ * ones.
  */
 
 /** Use case 16 is not built yet: extraction fails with a clear, typed error. */
@@ -77,6 +79,10 @@ export function createApp(
       networkPassphrase: env.STELLAR_NETWORK_PASSPHRASE,
     }),
     tokens: new JwtTokenService(env.JWT_SECRET, clock),
+    identity: new SupabaseIdentityProvider({
+      url: env.SUPABASE_URL,
+      serviceKey: env.SUPABASE_SERVICE_ROLE_KEY,
+    }),
     clock,
     ids,
   };

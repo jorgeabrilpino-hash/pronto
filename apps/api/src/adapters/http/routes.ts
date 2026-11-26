@@ -2,6 +2,8 @@ import { createRoute, z } from '@hono/zod-openapi';
 import {
   AttachmentSchema,
   AttachmentUrlResponseSchema,
+  AuthExchangeResponseSchema,
+  AuthLinkResponseSchema,
   ChallengeRequestSchema,
   ChallengeResponseSchema,
   CompanyPageSchema,
@@ -9,6 +11,7 @@ import {
   CreateInvoiceRequestSchema,
   ErrorBodySchema,
   HealthSchema,
+  IdentityTokenRequestSchema,
   IdSchema,
   InvoiceSchema,
   ListContactsQuerySchema,
@@ -44,10 +47,16 @@ const json = <S extends z.ZodType>(schema: S, description: string) => ({
 
 const errorResponses = {
   400: json(ErrorBodySchema, 'VALIDATION_ERROR'),
-  401: json(ErrorBodySchema, 'UNAUTHENTICATED, CHALLENGE_EXPIRED or SIGNATURE_INVALID'),
+  401: json(
+    ErrorBodySchema,
+    'UNAUTHENTICATED, CHALLENGE_EXPIRED, SIGNATURE_INVALID or IDENTITY_INVALID',
+  ),
   403: json(ErrorBodySchema, 'FORBIDDEN'),
   404: json(ErrorBodySchema, 'Not found'),
-  409: json(ErrorBodySchema, 'Conflict with the current state'),
+  409: json(
+    ErrorBodySchema,
+    'Conflict with the current state, such as ACCOUNT_ALREADY_LINKED or WALLET_ALREADY_LINKED',
+  ),
   422: json(ErrorBodySchema, 'Business rule violated'),
   429: json(ErrorBodySchema, 'RATE_LIMITED'),
   500: json(ErrorBodySchema, 'INTERNAL'),
@@ -91,6 +100,30 @@ export const verifyRoute = createRoute({
   summary: '02 Verify the signed challenge and issue a session token',
   request: body(VerifyRequestSchema),
   responses: { 200: json(VerifyResponseSchema, 'Session'), ...errorResponses },
+});
+
+// ---- Email and Google accounts --------------------------------------------------
+
+export const exchangeRoute = createRoute({
+  method: 'post',
+  path: '/auth/exchange',
+  tags: ['auth'],
+  summary: 'Turn an email or Google access token into the session of its linked wallet',
+  request: body(IdentityTokenRequestSchema),
+  responses: {
+    200: json(AuthExchangeResponseSchema, 'Session of the linked wallet, or linked: false'),
+    ...errorResponses,
+  },
+});
+
+export const linkRoute = createRoute({
+  method: 'post',
+  path: '/auth/link',
+  tags: ['auth'],
+  summary: 'Link an email or Google account to the wallet of this session (permanent)',
+  security: secured,
+  request: body(IdentityTokenRequestSchema),
+  responses: { 200: json(AuthLinkResponseSchema, 'Linked'), ...errorResponses },
 });
 
 // ---- 03, 04, 05, 14 companies -------------------------------------------------------

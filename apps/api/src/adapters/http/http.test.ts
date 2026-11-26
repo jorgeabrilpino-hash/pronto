@@ -1,6 +1,8 @@
 import {
   AttachmentSchema,
   AttachmentUrlResponseSchema,
+  AuthExchangeResponseSchema,
+  AuthLinkResponseSchema,
   ChallengeResponseSchema,
   CompanyPageSchema,
   CompanySchema,
@@ -21,7 +23,7 @@ import {
   VerifyResponseSchema,
 } from '@pronto/shared';
 import { StrKey } from '@stellar/stellar-sdk';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { UseCases } from '../../application/use-cases';
 import { ruc, START, wallet } from '../../application/use-cases/__tests__/kit';
 import {
@@ -32,6 +34,7 @@ import {
 } from '../../composition';
 import { allowedOrigins, EnvError, parseEnv } from '../../composition/env';
 import { FakeSignatureVerifier } from '../memory';
+import { PgRateLimiter } from '../postgres';
 import {
   type ClientIpResolver,
   createHttpApp,
@@ -283,9 +286,170 @@ describe('01-02 auth', () => {
   });
 });
 
+// ---- Email and Google identities ----------------------------------------------------------
+
+const ACCESS_TOKEN = 'supabase-access-token-aaaaaaaaaaaa';
+const OTHER_TOKEN = 'supabase-access-token-bbbbbbbbbbbb';
+const UNKNOWN_TOKEN = 'supabase-access-token-cccccccccccc';
+const ANA = { userId: '11111111-1111-4111-8111-111111111111', email: 'ana@example.com' };
+const BETO = { userId: '22222222-2222-4222-8222-222222222222', email: 'beto@example.com' };
+
+function withIdentities(options: Parameters<typeof createTestApp>[0] = {}): TestApp {
+  const t = createTestApp({ start: START, ...options });
+  t.adapters.identity.add(ACCESS_TOKEN, ANA);
+  t.adapters.identity.add(OTHER_TOKEN, BETO);
+  return t;
+}
+
+const exchange = (t: TestApp, accessToken: string) => post(t, '/v1/auth/exchange', { accessToken });
+const link = (t: TestApp, accessToken: string, session: string) =>
+  post(t, '/v1/auth/link', { accessToken }, session);
+
+describe('POST /v1/auth/exchange', () => {
+  it('is public and answers {linked:false,email} for an identity without a wallet', async () => {
+    const t = withIdentities();
+    const res = await exchange(t, ACCESS_TOKEN);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ linked: false, email: ANA.email });
+  });
+
+  it('an invalid token is IDENTITY_INVALID (401); a short one is VALIDATION_ERROR', async () => {
+    const t = withIdentities();
+    await expectError(await exchange(t, UNKNOWN_TOKEN), 'IDENTITY_INVALID', 401);
+    await expectError(await exchange(t, 'short'), 'VALIDATION_ERROR');
+    await expectError(await post(t, '/v1/auth/exchange', {}), 'VALIDATION_ERROR');
+  });
+
+  it('a linked identity gets a Pronto session for its wallet, with a null company', async () => {
+    const t = withIdentities();
+    const session = await login(t, 20);
+    expect((await link(t, ACCESS_TOKEN, session)).status).toBe(200);
+    const res = await exchange(t, ACCESS_TOKEN);
+    expect(res.status).toBe(200);
+    const body = AuthExchangeResponseSchema.parse(await res.json());
+    if (!body.linked) throw new Error('expected a linked account');
+    expect(body).toMatchObject({ email: ANA.email, wallet: wallet(20), company: null });
+    expect(await t.useCases.authenticate.execute(body.token)).toEqual({
+      address: wallet(20),
+      companyId: null,
+    });
+    await expectError(await get(t, '/v1/me', body.token), 'FORBIDDEN');
+  });
+
+  it('the session of a linked identity works on company routes', async () => {
+    const t = withIdentities();
+    const c = await company(t, 21);
+    await link(t, ACCESS_TOKEN, c.token);
+    const body = AuthExchangeResponseSchema.parse(await (await exchange(t, ACCESS_TOKEN)).json());
+    if (!body.linked) throw new Error('expected a linked account');
+    expect(body.company?.id).toBe(c.id);
+    const me = await get(t, '/v1/me', body.token);
+    expect(me.status).toBe(200);
+    expect(CompanySchema.parse(await me.json()).id).toBe(c.id);
+  });
+
+  it('is limited per client IP like the challenge, ignoring x-forwarded-for', async () => {
+    const t = withIdentities();
+    const hit = (n: number) =>
+      call(t, '/v1/auth/exchange', {
+        method: 'POST',
+        headers: { ...JSON_HEADERS, 'x-forwarded-for': `203.0.113.${n}` },
+        body: JSON.stringify({ accessToken: ACCESS_TOKEN }),
+      });
+    for (let i = 0; i < 10; i++) expect((await hit(i)).status).toBe(200);
+    const limited = await expectError(await hit(99), 'RATE_LIMITED');
+    expect(limited.error.details).toEqual({ windowSeconds: 60 });
+    // Its own budget: the same client can still sign in with its wallet.
+    expect((await post(t, '/v1/auth/challenge', { address: wallet(1) })).status).toBe(200);
+  });
+
+  it('with the vercel resolver each platform IP has its own limit', async () => {
+    const t = withIdentities({ clientIp: vercel });
+    const hit = (ip: string) =>
+      call(t, '/v1/auth/exchange', {
+        method: 'POST',
+        headers: { ...JSON_HEADERS, 'x-vercel-forwarded-for': ip },
+        body: JSON.stringify({ accessToken: ACCESS_TOKEN }),
+      });
+    for (let i = 0; i < 10; i++) expect((await hit('203.0.113.9')).status).toBe(200);
+    await expectError(await hit('203.0.113.9'), 'RATE_LIMITED');
+    expect((await hit('198.51.100.7')).status).toBe(200);
+  });
+
+  it('a provider outage is INTERNAL, not an invalid identity', async () => {
+    const t = withIdentities();
+    t.adapters.identity.unavailable = true;
+    await expectError(await exchange(t, ACCESS_TOKEN), 'INTERNAL');
+  });
+});
+
+describe('POST /v1/auth/link', () => {
+  it('requires the Pronto session; the identity token is not one', async () => {
+    const t = withIdentities();
+    const body = { accessToken: ACCESS_TOKEN };
+    await expectError(await post(t, '/v1/auth/link', body), 'UNAUTHENTICATED');
+    await expectError(await post(t, '/v1/auth/link', body, ACCESS_TOKEN), 'UNAUTHENTICATED');
+    expect(await t.adapters.accountLinks.byUser(ANA.userId)).toBeNull();
+  });
+
+  it('links the session wallet and is idempotent for the same pair', async () => {
+    const t = withIdentities();
+    const session = await login(t, 22);
+    for (let i = 0; i < 2; i++) {
+      const res = await link(t, ACCESS_TOKEN, session);
+      expect(res.status).toBe(200);
+      expect(AuthLinkResponseSchema.parse(await res.json())).toEqual({
+        email: ANA.email,
+        wallet: wallet(22),
+      });
+    }
+  });
+
+  it('maps ACCOUNT_ALREADY_LINKED, WALLET_ALREADY_LINKED and IDENTITY_INVALID', async () => {
+    const t = withIdentities();
+    const first = await login(t, 23);
+    const second = await login(t, 24);
+    expect((await link(t, ACCESS_TOKEN, first)).status).toBe(200);
+    await expectError(await link(t, ACCESS_TOKEN, second), 'ACCOUNT_ALREADY_LINKED', 409);
+    await expectError(await link(t, OTHER_TOKEN, first), 'WALLET_ALREADY_LINKED', 409);
+    await expectError(await link(t, UNKNOWN_TOKEN, second), 'IDENTITY_INVALID', 401);
+    expect((await t.adapters.accountLinks.byUser(ANA.userId))?.wallet).toBe(wallet(23));
+    expect(await t.adapters.accountLinks.byUser(BETO.userId)).toBeNull();
+    expect(await t.adapters.accountLinks.byWallet(wallet(24))).toBeNull();
+  });
+
+  it('is rate limited', async () => {
+    const t = withIdentities();
+    const session = await login(t, 25);
+    for (let i = 0; i < 10; i++) expect((await link(t, ACCESS_TOKEN, session)).status).toBe(200);
+    await expectError(await link(t, ACCESS_TOKEN, session), 'RATE_LIMITED');
+  });
+
+  it('neither route writes tokens or emails to the logs or the audit trail', async () => {
+    const t = withIdentities();
+    const session = await login(t, 26);
+    await exchange(t, ACCESS_TOKEN);
+    await link(t, ACCESS_TOKEN, session);
+    const body = AuthExchangeResponseSchema.parse(await (await exchange(t, ACCESS_TOKEN)).json());
+    if (!body.linked) throw new Error('expected a linked account');
+    await link(t, OTHER_TOKEN, session);
+    await exchange(t, UNKNOWN_TOKEN);
+    const dump = `${t.logs.join('\n')}\n${JSON.stringify(t.adapters.audit.events)}`;
+    for (const secret of [ACCESS_TOKEN, OTHER_TOKEN, UNKNOWN_TOKEN, session, body.token]) {
+      expect(dump).not.toContain(secret);
+    }
+    expect(dump).not.toContain(ANA.email);
+    expect(dump).not.toContain(BETO.email);
+    expect(t.adapters.audit.kinds()).toEqual(
+      expect.arrayContaining(['auth.exchange', 'auth.link']),
+    );
+  });
+});
+
 // ---- Bearer middleware -------------------------------------------------------------------
 
 const PROTECTED: Array<[string, string]> = [
+  ['POST', '/v1/auth/link'],
   ['POST', '/v1/companies'],
   ['GET', '/v1/me'],
   ['PATCH', '/v1/me/settings'],
@@ -307,6 +471,7 @@ const PROTECTED: Array<[string, string]> = [
 ];
 
 const VALID_BODIES: Record<string, unknown> = {
+  'POST /v1/auth/link': { accessToken: 'supabase-access-token-aaaaaaaaaaaa' },
   'POST /v1/companies': {
     ruc: ruc(1),
     legalName: 'Empresa SAC',
@@ -1000,6 +1165,8 @@ const EXPECTED_OPERATIONS = [
   'get /v1/health',
   'post /v1/auth/challenge',
   'post /v1/auth/verify',
+  'post /v1/auth/exchange',
+  'post /v1/auth/link',
   'post /v1/companies',
   'get /v1/me',
   'patch /v1/me/settings',
@@ -1064,7 +1231,7 @@ describe('OpenAPI document', () => {
           path === '/health' ||
           path === '/v1/health' ||
           path.includes('/public/') ||
-          path.includes('/auth/');
+          (path.includes('/auth/') && path !== '/v1/auth/link');
         expect(op.security === undefined, `${method} ${path}`).toBe(isPublic);
       }
     }
@@ -1141,6 +1308,40 @@ describe('composition', () => {
     });
     await built.close();
     expect(logs).toHaveLength(1);
+  });
+
+  it('createApp verifies identities against Supabase Auth, not a fake', async () => {
+    // The rate limiter is the only database call of this path; no database is needed.
+    const hit = vi
+      .spyOn(PgRateLimiter.prototype, 'hit')
+      .mockResolvedValue({ allowed: true, remaining: 1 });
+    const outbound: Array<{ url: string; headers: unknown }> = [];
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      outbound.push({ url: String(input), headers: init?.headers });
+      return Response.json({ msg: 'invalid JWT' }, { status: 401 });
+    });
+    try {
+      const built = createApp(FAKE_ENV, { log: () => {} });
+      const res = await built.app.request('/v1/auth/exchange', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ accessToken: ACCESS_TOKEN }),
+      });
+      await expectError(res, 'IDENTITY_INVALID');
+      expect(outbound).toEqual([
+        {
+          url: 'https://example.supabase.co/auth/v1/user',
+          headers: {
+            apikey: FAKE_ENV.SUPABASE_SERVICE_ROLE_KEY,
+            authorization: `Bearer ${ACCESS_TOKEN}`,
+          },
+        },
+      ]);
+      await built.close();
+    } finally {
+      vi.unstubAllGlobals();
+      hit.mockRestore();
+    }
   });
 
   it('the extractor placeholder is a typed domain error', async () => {

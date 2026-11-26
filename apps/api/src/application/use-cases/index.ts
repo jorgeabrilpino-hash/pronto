@@ -1,4 +1,5 @@
 import type {
+  AccountLinkRepository,
   AttachmentRepository,
   AuditLog,
   ChainReader,
@@ -6,6 +7,7 @@ import type {
   Clock,
   CompanyRepository,
   FileStorage,
+  IdentityProvider,
   IdGenerator,
   InvoiceRepository,
   OfferRepository,
@@ -13,6 +15,7 @@ import type {
   SignatureVerifier,
   TokenService,
 } from '../ports';
+import { ExchangeIdentity, LinkAccount } from './accounts';
 import { CompleteUpload, GetAttachmentUrl, RequestUploadUrl } from './attachments';
 import { Authenticate, RequestChallenge, VerifyChallenge } from './auth';
 import {
@@ -34,6 +37,7 @@ import {
 } from './invoices';
 import { GetNetworkSummary, GetOfferProof, PrepareOffer, ReconcileOffer } from './offers';
 
+export * from './accounts';
 export * from './attachments';
 export * from './auth';
 export * from './companies';
@@ -52,19 +56,23 @@ export interface Ports {
   challenges: ChallengeStore;
   signatures: SignatureVerifier;
   tokens: TokenService;
+  identity: IdentityProvider;
+  accountLinks: AccountLinkRepository;
   rateLimiter: RateLimiter;
   audit: AuditLog;
   clock: Clock;
   ids: IdGenerator;
 }
 
-/** Wires use cases 01 to 14 and 18 to a set of ports. */
+/** Wires use cases 01 to 14 and 18, plus email and Google accounts, to a set of ports. */
 export function createUseCases(p: Ports) {
   const reconcileOffer = new ReconcileOffer(p);
   return {
     requestChallenge: new RequestChallenge(p),
     verifyChallenge: new VerifyChallenge(p),
     authenticate: new Authenticate(p),
+    exchangeIdentity: new ExchangeIdentity(p),
+    linkAccount: new LinkAccount(p),
     registerCompany: new RegisterCompany(p),
     getMe: new GetMe(p),
     updateSettings: new UpdateSettings(p),

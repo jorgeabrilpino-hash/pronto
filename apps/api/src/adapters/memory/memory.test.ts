@@ -5,6 +5,39 @@ import { createMemoryAdapters, FakeInvoiceExtractor, RandomIdGenerator } from '.
 
 const NOW = new Date('2026-11-23T15:00:00Z');
 
+describe('in-memory account links and identities', () => {
+  const A = `G${'A'.repeat(55)}`;
+  const B = `G${'B'.repeat(55)}`;
+
+  it('keeps one wallet per user and one user per wallet, with isolated copies', async () => {
+    const a = createMemoryAdapters();
+    const link = { userId: 'u1', wallet: A, createdAt: NOW };
+    await a.accountLinks.insert(link);
+    await expect(a.accountLinks.insert({ ...link, wallet: B })).rejects.toMatchObject({
+      code: 'ACCOUNT_ALREADY_LINKED',
+    });
+    await expect(a.accountLinks.insert({ ...link, userId: 'u2' })).rejects.toMatchObject({
+      code: 'WALLET_ALREADY_LINKED',
+    });
+    const read = await a.accountLinks.byUser('u1');
+    expect(read).toEqual(link);
+    if (read !== null) read.wallet = B;
+    expect((await a.accountLinks.byWallet(A))?.userId).toBe('u1');
+    expect(await a.accountLinks.byUser('u2')).toBeNull();
+    expect(await a.accountLinks.byWallet(B)).toBeNull();
+  });
+
+  it('verifies only the tokens it was given and can be unavailable', async () => {
+    const { identity } = createMemoryAdapters();
+    identity.add('token', { userId: 'u1', email: 'a@example.com' });
+    expect(await identity.verify('token')).toEqual({ userId: 'u1', email: 'a@example.com' });
+    expect(await identity.verify('other')).toBeNull();
+    identity.unavailable = true;
+    await expect(identity.verify('token')).rejects.toThrow();
+    expect(identity.calls).toBe(3);
+  });
+});
+
 function company(id: string, n: string): Company {
   return {
     id,
