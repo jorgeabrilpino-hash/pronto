@@ -28,6 +28,25 @@ export function normalizeAmount(raw: string): string | null {
   return parseMoney(s) > 0n ? s.replace(/^0+(?=\d)/, '') : null;
 }
 
+/** What happened to the XML total. Nothing for a PDF, a photo or an XML without a total. */
+function CurrencyNote({ currency }: { currency: XmlInvoiceData['currency'] }) {
+  if (currency === undefined) return null;
+  if (currency === 'USD') {
+    return (
+      <p role="note" className="text-sm text-muted">
+        El XML está en USD. El importe se registrará como USDC de prueba.
+      </p>
+    );
+  }
+  return (
+    <p role="note" className="rounded-card border-2 border-ink bg-card p-3 text-[15px]">
+      {currency ? `El XML está en ${currency}.` : 'No pudimos confirmar la moneda del XML.'} Pronto
+      no convierte monedas: escribe el importe en USDC. La serie, el número y las fechas del XML se
+      conservan.
+    </p>
+  );
+}
+
 /** Step 3: series, number, amount, dates and the optional maximum discount. */
 export function StepData({ buyer, doc, prefill, onBack, onSent }: Props) {
   const [series, setSeries] = useState(prefill.series ?? 'F001');
@@ -127,6 +146,7 @@ export function StepData({ buyer, doc, prefill, onBack, onSent }: Props) {
         onChange={(e) => setAmount(e.target.value)}
         error={show(errs.amount)}
       />
+      <CurrencyNote currency={prefill.currency} />
       <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
         <Field
           label="Emisión"
