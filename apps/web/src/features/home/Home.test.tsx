@@ -119,6 +119,18 @@ describe('home', () => {
     expect(await actions()).toEqual(expected);
   });
 
+  it.each([
+    ['supplier', ['/esperar']],
+    ['both', ['/esperar']],
+    ['buyer', []],
+  ] as const)('offers "¿Cuánto puedo esperar?" to who can collect: %s', async (profile, to) => {
+    await signInAs(ADDR.supplier, profile);
+    renderHome();
+    await actions();
+    const links = screen.queryAllByRole('link', { name: /¿Cuánto puedo esperar\?/ });
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(to);
+  });
+
   it('lists as pending only what a supplier has to act on, linking to each detail', async () => {
     await signInAs(ADDR.supplier, 'supplier');
     const id = await ids('supplier');

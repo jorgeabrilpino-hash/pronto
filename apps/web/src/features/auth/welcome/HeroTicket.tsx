@@ -17,11 +17,11 @@ function twoDecimals(value: bigint): string {
 }
 
 /** Counts from the face amount down to what is paid today, then reports it landed. */
-function useCountdown(reduced: boolean): { value: bigint; done: boolean } {
+function useCountdown(reduced: boolean, play: boolean): { value: bigint; done: boolean } {
   const [value, setValue] = useState(FACE);
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || !play) return;
     let tick: ReturnType<typeof setInterval> | undefined;
     let current = FACE;
     setValue(current);
@@ -36,15 +36,15 @@ function useCountdown(reduced: boolean): { value: bigint; done: boolean } {
       clearTimeout(start);
       clearInterval(tick);
     };
-  }, [reduced]);
+  }, [reduced, play]);
 
   const shown = reduced ? PAID : value;
   return { value: shown, done: shown <= PAID };
 }
 
 /** The black ticket: an example invoice being paid today with a clear discount. */
-export function HeroTicket() {
-  const { value, done } = useCountdown(useReducedMotion());
+export function HeroTicket({ play = true }: { play?: boolean }) {
+  const { value, done } = useCountdown(useReducedMotion(), play);
 
   return (
     <ReceiptCard

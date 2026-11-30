@@ -1,7 +1,8 @@
 import type { Role } from '@pronto/shared';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useSession } from '@/api/session';
 import { ErrorNotice } from '@/components/ErrorNotice';
+import { IconCalendar } from '@/components/icons';
 import { Screen } from '@/components/Screen';
 import { activeDemoSession } from '@/demo/mode';
 import { useInvoices } from '@/features/invoices/useInvoices';
@@ -23,6 +24,22 @@ function Skeleton() {
         <div key={n} className="hatch-light h-[72px] rounded-card border-2 border-ink/30" />
       ))}
     </div>
+  );
+}
+
+/** For who collects: the calculator that works with their own figures. */
+function WaitShortcut() {
+  return (
+    <Link
+      to="/esperar"
+      className="flex min-h-14 items-center gap-3 rounded-card border-2 border-ink bg-card p-3 active:bg-pressed"
+    >
+      <IconCalendar />
+      <span className="flex flex-col">
+        <span className="font-semibold">¿Cuánto puedo esperar?</span>
+        <span className="text-sm text-muted">Estima con tus propios números</span>
+      </span>
+    </Link>
   );
 }
 
@@ -56,6 +73,7 @@ export function Home() {
       ) : null}
       <BalanceCard address={session?.address ?? ''} />
       <QuickActions profile={profile} />
+      {canSupply(profile) ? <WaitShortcut /> : null}
 
       {failed[0] ? (
         <ErrorNotice

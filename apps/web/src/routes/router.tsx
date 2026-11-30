@@ -25,6 +25,7 @@ import { ReceivableDetail } from '@/features/invoices/ReceivableDetail';
 import { NetworkPage } from '@/features/network/NetworkPage';
 import { NewOffer } from '@/features/offers/NewOffer';
 import { Receipt } from '@/features/offers/Receipt';
+import { WaitPage } from '@/features/wait/WaitPage';
 import { WalletPage } from '@/features/wallet/WalletPage';
 import { Placeholder } from './Placeholder';
 
@@ -48,6 +49,7 @@ export const routeTable: RouteObject[] = [
       { path: '/facturas', element: <InvoicesPage /> },
       { path: '/actividad', element: <ActivityPage /> },
       { path: '/cartera', element: <WalletPage /> },
+      { path: '/esperar', element: <WaitPage /> },
       { path: '/perfil', element: <Settings /> },
       { path: '/facturas/nueva', element: <NewInvoice /> },
       { path: '/cobrar/:id', element: <ReceivableDetail /> },

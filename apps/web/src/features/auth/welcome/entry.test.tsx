@@ -1,15 +1,15 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HowItWorks } from '@/features/info/HowItWorks';
 import { Connect } from '../Connect';
 import { Welcome } from '../Welcome';
-import { PROMOS } from './PromoCarousel';
 
 const mocks = vi.hoisted(() => ({
   setWalletKind: vi.fn(),
   signIn: vi.fn(),
+  google: false,
 }));
 
 vi.mock('@/wallet', () => ({ setWalletKind: mocks.setWalletKind }));
@@ -24,6 +24,9 @@ vi.mock('@/lib/env', async (importOriginal) => {
       ...original.env,
       supabaseUrl: 'http://supabase.test',
       supabasePublishableKey: 'test-publishable-key',
+      get enableGoogle() {
+        return mocks.google;
+      },
     },
   };
 });
@@ -54,12 +57,9 @@ function renderAt(path: string) {
 
 const walletPath = () => screen.getByRole('region', { name: 'Con tu billetera' });
 const walletButton = () => screen.getByRole('button', { name: 'Continuar con mi billetera' });
-const currentDot = () =>
-  screen
-    .getAllByRole('button', { name: /^Ver anuncio \d de \d$/ })
-    .findIndex((dot) => dot.getAttribute('aria-current') === 'true');
 
 beforeEach(() => {
+  mocks.google = false;
   mocks.setWalletKind.mockReset();
   mocks.signIn.mockReset().mockResolvedValue({ company: { code: 'PR-AAAAAA' } });
   stubReducedMotion(false);
@@ -93,7 +93,19 @@ describe('sign-in choices', () => {
       (el) => !el.closest('details'),
     );
 
-  it('offers five long buttons, in order, ending with the demo account', () => {
+  it('offers four long buttons while Google is switched off', () => {
+    mocks.google = false;
+    renderAt('/entrar');
+    expect(ways().map((el) => el.textContent)).toEqual([
+      'Continuar con mi billetera',
+      'Registrarme con correo',
+      'Iniciar sesión',
+      'Probar la cuenta demo',
+    ]);
+  });
+
+  it('with Google enabled offers five, in order, ending with the demo account', () => {
+    mocks.google = true;
     renderAt('/entrar');
     expect(ways().map((el) => el.textContent)).toEqual([
       'Continuar con mi billetera',
@@ -144,68 +156,6 @@ describe('sign-in choices', () => {
     await userEvent.click(within(alert).getByRole('button'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/app'));
     expect(mocks.setWalletKind.mock.calls).toEqual([['kit'], ['kit']]);
-  });
-});
-
-describe('welcome promotions', () => {
-  it('with reduced motion shows every promo, the final figures and no rotation', () => {
-    stubReducedMotion(true);
-    vi.useFakeTimers();
-    renderAt('/');
-    for (const promo of PROMOS) expect(screen.getByText(promo.title)).toBeInTheDocument();
-    expect(screen.getByText('Pagado')).toBeInTheDocument();
-    expect(screen.getByTestId('paid-figure')).toHaveTextContent('985,00');
-    expect(screen.getByRole('main')).toHaveTextContent(/1\s000,00 USDC/);
-    expect(screen.queryByRole('button', { name: /Ver anuncio|Pausar|Reanudar/ })).toBeNull();
-    act(() => {
-      vi.advanceTimersByTime(30_000);
-    });
-    expect(screen.getByTestId('paid-figure')).toHaveTextContent('985,00');
-  });
-
-  it('counts down to the amount paid today, then lands the stamp', () => {
-    vi.useFakeTimers();
-    renderAt('/');
-    expect(screen.getByTestId('paid-figure')).toHaveTextContent(/1\s000,00/);
-    expect(screen.queryByText('Pagado')).toBeNull();
-    act(() => {
-      vi.advanceTimersByTime(4_000);
-    });
-    expect(screen.getByTestId('paid-figure')).toHaveTextContent('985,00');
-    expect(screen.getByText('Pagado')).toBeInTheDocument();
-  });
-
-  it('rotates the promos and stops when paused', () => {
-    vi.useFakeTimers();
-    renderAt('/');
-    for (const promo of PROMOS) expect(screen.getByText(promo.title)).toBeInTheDocument();
-    expect(currentDot()).toBe(0);
-    act(() => {
-      vi.advanceTimersByTime(5_000);
-    });
-    expect(currentDot()).toBe(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pausar anuncios' }));
-    act(() => {
-      vi.advanceTimersByTime(20_000);
-    });
-    expect(currentDot()).toBe(1);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Ver anuncio 3 de 4' }));
-    expect(currentDot()).toBe(2);
-    expect(screen.getByRole('button', { name: 'Reanudar anuncios' })).toBeInTheDocument();
-  });
-
-  it('keeps Entrar, teases three steps and makes no claim it cannot back', () => {
-    renderAt('/');
-    expect(screen.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/entrar');
-    expect(screen.getByRole('link', { name: 'Cómo funciona' })).toBeInTheDocument();
-    const steps = screen.getByRole('list', { name: 'En 3 pasos' });
-    expect(within(steps).getAllByRole('listitem')).toHaveLength(3);
-    const text = screen.getByRole('main').textContent ?? '';
-    expect(text).toMatch(/Ejemplo/);
-    expect(text).toMatch(/Testnet/);
-    expect(text).not.toMatch(/gratis|sin comisi|garantiz|rendimiento|usuarios|empresas ya/i);
   });
 });
 

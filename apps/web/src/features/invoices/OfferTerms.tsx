@@ -1,4 +1,5 @@
 import type { Invoice } from '@pronto/shared';
+import { Link } from 'react-router';
 import { daysBetween, formatAnnual, formatBps, formatDate, formatInvoiceRef } from '@/lib/format';
 import { annualizedBps, formatUsdc, parseMoney } from '@/lib/money';
 
@@ -44,6 +45,12 @@ export function OfferTerms({ inv }: { inv: Invoice }) {
         oferta de la factura {formatInvoiceRef(inv.series, inv.number)} vale hasta el{' '}
         {formatDate(offer.expiresAt)}.
       </p>
+      <Link
+        to="/esperar"
+        className="inline-flex min-h-11 items-center self-start text-[15px] font-semibold underline decoration-2 underline-offset-4"
+      >
+        ¿Cuánto puedo esperar?
+      </Link>
     </section>
   );
 }

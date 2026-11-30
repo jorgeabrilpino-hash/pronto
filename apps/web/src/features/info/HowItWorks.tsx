@@ -47,6 +47,10 @@ export function HowItWorks() {
         Tu cliente puede pagar hoy una factura aprobada, con un descuento a la vista. No es
         factoring: no hay inversionistas.
       </p>
+      <p className="text-[15px]">
+        Antes de decidir, quien vende puede usar «¿Cuánto puedo esperar?» con sus propios datos. Es
+        una estimación: no predice si el cliente pagará ni amplía plazos legales.
+      </p>
 
       <ol aria-label="El recorrido" className="flex flex-col">
         {STEPS.map((step, i) => (
