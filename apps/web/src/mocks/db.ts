@@ -628,9 +628,11 @@ export function transition(
     if (longTerm && !next.longerTermAgreed) {
       throw new DomainError('VALIDATION_ERROR', undefined, { field: 'longerTermAgreed' });
     }
-    // The stored agreement stays only while the term is still above 30 days.
+    // The stored agreement stays only while the dates stay and the term is above 30 days.
+    const sameDates = next.issueDate === row.issueDate && next.dueDate === row.dueDate;
     const agreementId =
-      patch.resend?.agreementAttachmentId ?? (longTerm ? row.agreementAttachmentId : null);
+      patch.resend?.agreementAttachmentId ??
+      (sameDates && longTerm ? row.agreementAttachmentId : null);
     checkAgreement(me.id, longTerm, agreementId, row.attachmentIds, row.id);
     Object.assign(row, patch.resend ?? {}, { agreementAttachmentId: agreementId });
     row.status = 'sent';

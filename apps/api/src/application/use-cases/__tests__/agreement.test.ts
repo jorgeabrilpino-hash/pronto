@@ -133,6 +133,15 @@ describe('10 EditAndResend: the agreement follows the term', () => {
     expect(resent.agreementAttachment?.id).toBe(agreement);
   });
 
+  it('a new date above 30 days needs a new agreement: the stored one stated another term', async () => {
+    const { k, supplier, resend } = await rejected(true);
+    await expectAgreementError(resend({ dueDate: '2027-03-01' }));
+    await expectAgreementError(resend({ issueDate: '2026-11-01' }));
+    const next = await k.readyAttachment(supplier.actor);
+    const resent = await resend({ dueDate: '2027-03-01', agreementAttachmentId: next });
+    expect(resent.agreementAttachment?.id).toBe(next);
+  });
+
   it('a replaced agreement stops being part of the invoice', async () => {
     const { k, supplier, buyer, agreement, doc, resend } = await rejected(true);
     const next = await k.readyAttachment(supplier.actor);

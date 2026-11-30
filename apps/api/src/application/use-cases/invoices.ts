@@ -310,8 +310,11 @@ export class EditAndResend {
       const ref = parseInvoiceRef(req.series ?? invoice.series, req.number ?? invoice.number);
       const issueDate = req.issueDate ?? invoice.issueDate;
       const dueDate = req.dueDate ?? invoice.dueDate;
-      // The stored agreement stays only while the term is still above 30 days.
-      const kept = isLongTerm(issueDate, dueDate) ? invoice.agreementAttachmentId : null;
+      // The stored agreement stated one term: it stays only while the dates stay and the
+      // term is above 30 days. New dates need a new document.
+      const sameDates = issueDate === invoice.issueDate && dueDate === invoice.dueDate;
+      const kept =
+        sameDates && isLongTerm(issueDate, dueDate) ? invoice.agreementAttachmentId : null;
       const dates = {
         issueDate,
         dueDate,

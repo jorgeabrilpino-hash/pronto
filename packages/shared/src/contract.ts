@@ -298,7 +298,7 @@ export const ResendInvoiceRequestSchema = z.object({
   issueDate: IsoDateSchema.optional(),
   dueDate: IsoDateSchema.optional(),
   longerTermAgreed: z.boolean().optional(),
-  /** Omitted keeps the stored agreement while the term stays above 30 days. */
+  /** Omitted keeps the stored agreement only while the dates stay and the term is above 30 days. */
   agreementAttachmentId: IdSchema.optional(),
   maxDiscountBps: BpsSchema.nullable().optional(),
 });
