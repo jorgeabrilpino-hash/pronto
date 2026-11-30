@@ -8,6 +8,7 @@ import {
   type SendFailure,
   type SendProblem,
   sendUsdc,
+  unconfirmedSend,
 } from '@/chain/send';
 import { Button } from '@/components/Button';
 import { Field } from '@/components/Field';
@@ -21,6 +22,8 @@ const PROBLEMS: Record<SendProblem, string> = {
   bad_address: 'Esa dirección no es válida. Empieza con G y tiene 56 caracteres.',
   self: 'No puedes enviarte a ti mismo',
   bad_amount: 'Escribe un importe con hasta 7 decimales',
+  ambiguous_amount:
+    'No sabemos si ese punto o esa coma separa miles o decimales. Escríbelo sin separador de miles (1000). Si son tres decimales, agrega un cero (1,0000).',
   zero: 'El importe debe ser mayor que cero',
   over_balance: 'No te alcanza el saldo',
 };
@@ -77,7 +80,8 @@ interface Payment {
 
 /**
  * A withdrawal in two steps: fill in, then confirm the amount and the whole destination.
- * It stays mounted while closed, so an unknown result is not forgotten.
+ * An unknown result is noted in the browser per sender, so leaving the screen or reloading
+ * does not forget it: no new send until the person says they checked the explorer.
  */
 export function SendUsdcSheet({
   address,
@@ -102,16 +106,45 @@ export function SendUsdcSheet({
   /** Set before the first render of "sending": a double tap never submits twice. */
   const inFlight = useRef(false);
 
+  /** Redraws after a change in the stored note, which React cannot see. */
+  const [, setNoteVersion] = useState(0);
+  const redraw = () => setNoteVersion((version) => version + 1);
+
   const send = useMutation({
     mutationKey: walletTxKey(address),
-    mutationFn: (payment: Payment) => sendUsdc({ from: address, ...payment }),
+    // Noted here, not in a callback: it must happen even if the screen is gone by then.
+    mutationFn: async (payment: Payment) => {
+      try {
+        return await sendUsdc({ from: address, ...payment });
+      } catch (error) {
+        if (error instanceof SendError && error.kind === 'unknown') {
+          unconfirmedSend.save(address, {
+            destination: payment.to,
+            amount: payment.amount,
+            txHash: error.txHash ?? null,
+            at: new Date().toISOString(),
+          });
+        }
+        throw error;
+      }
+    },
     onSettled: () => {
       inFlight.current = false;
       // Also after a failure: an unknown result may have reached the network.
       return qc.invalidateQueries({ queryKey: fundsKey(address) });
     },
   });
-  const unknown = isUnknown(send.error);
+  // Read on every render: another visit to this screen, or another tab, may have written it.
+  const note = unconfirmedSend.load(address);
+  // While this send is in flight its own note is expected, not a warning yet.
+  const unknown = !send.isPending && !send.isSuccess && (isUnknown(send.error) || note !== null);
+
+  /** The person checked the explorer: only then is a new send allowed. */
+  function acknowledge() {
+    unconfirmedSend.clear(address);
+    reset();
+    redraw();
+  }
 
   function reset() {
     send.reset();
@@ -158,6 +191,10 @@ export function SendUsdcSheet({
 
   function confirm() {
     if (!review || inFlight.current || busy) return;
+    if (unconfirmedSend.load(address)) {
+      redraw();
+      return;
+    }
     inFlight.current = true;
     send.mutate(review);
   }
@@ -176,16 +213,30 @@ export function SendUsdcSheet({
       );
     }
     if (unknown) {
-      const hash = (send.error as SendError).txHash;
+      const hash = note?.txHash ?? (send.error as SendError | null)?.txHash;
       return (
         <>
           <Alert>
             No sabemos si el envío llegó. Revísalo en el explorador antes de reintentar. Si pasan 3
             minutos y no aparece, no se envió.
           </Alert>
+          {note?.amount ? (
+            <dl className="flex flex-col gap-3 rounded-card border-2 border-ink bg-paper p-4">
+              <div>
+                <dt className="label text-muted">Intentaste enviar</dt>
+                <dd className="tabular break-all font-semibold">
+                  {formatAmount(note.amount)} USDC
+                </dd>
+              </div>
+              <div>
+                <dt className="label text-muted">A esta dirección</dt>
+                <dd className="code break-all text-sm">{note.destination}</dd>
+              </div>
+            </dl>
+          ) : null}
           {hash ? <TxLink hash={hash} /> : null}
           <Button onClick={close}>Cerrar</Button>
-          <Button variant="text" onClick={reset}>
+          <Button variant="text" onClick={acknowledge}>
             Ya revisé el explorador
           </Button>
         </>

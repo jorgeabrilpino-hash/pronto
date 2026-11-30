@@ -12,10 +12,13 @@ import { NetworkSheet } from '@/components/NetworkSheet';
 import { Screen } from '@/components/Screen';
 import { Sheet } from '@/components/Sheet';
 import { canSupply, profileOf } from '@/features/shell/centralAction';
+import { daysBetween } from '@/lib/format';
 import { formatUsdc } from '@/lib/money';
 import { InvoiceCard } from './InvoiceCard';
+import { AgreementField } from './new/AgreementField';
 import { normalizeAmount } from './new/StepData';
 import { OfferTerms } from './OfferTerms';
+import type { Uploaded } from './upload';
 import { useInvoice } from './useInvoices';
 
 function ResendSheet({
@@ -31,10 +34,23 @@ function ResendSheet({
 }) {
   const [amount, setAmount] = useState(inv.faceAmount);
   const [due, setDue] = useState(inv.dueDate);
+  const [agreement, setAgreement] = useState<Uploaded | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const face = normalizeAmount(amount);
+  // A stored agreement only covers the date it was attached for; a new date needs a new one.
+  const stored = inv.longerTermAgreed && inv.agreementAttachment !== null && due === inv.dueDate;
+  const needsAgreement = due !== '' && daysBetween(inv.issueDate, due) > 30 && !stored;
+  const termReady = !needsAgreement || (agreed && agreement !== null && !uploading);
   const send = useMutation({
     mutationFn: () =>
-      api.resendInvoice(inv.id, { ...(face ? { faceAmount: face } : {}), dueDate: due }),
+      api.resendInvoice(inv.id, {
+        ...(face ? { faceAmount: face } : {}),
+        dueDate: due,
+        ...(needsAgreement && agreement
+          ? { longerTermAgreed: true, agreementAttachmentId: agreement.id }
+          : {}),
+      }),
     onSuccess: onDone,
   });
   return (
@@ -56,11 +72,22 @@ function ResendSheet({
         value={due}
         onChange={(e) => setDue(e.target.value)}
       />
+      {needsAgreement ? (
+        <AgreementField
+          document={agreement}
+          onDocument={setAgreement}
+          agreed={agreed}
+          onAgreed={setAgreed}
+          uploading={uploading}
+          onUploading={setUploading}
+          showMissing={false}
+        />
+      ) : null}
       {send.isError ? <ErrorNotice error={send.error} /> : null}
       <Button
         loading={send.isPending}
         loadingLabel="Enviando…"
-        disabled={!face}
+        disabled={!face || !termReady}
         onClick={() => send.mutate()}
       >
         Reenviar

@@ -21,13 +21,18 @@ describe('JwtTokenService', () => {
     expect(expiresAt.toISOString()).toBe('2026-11-23T16:00:00.000Z');
     const header = JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString());
     expect(header.alg).toBe('HS256');
-    expect(await svc.verify(token)).toEqual({ address: ADDRESS, companyId: 'c-1' });
+    // issuedAt comes from the signed iat claim, to the second.
+    expect(await svc.verify(token)).toEqual({
+      address: ADDRESS,
+      companyId: 'c-1',
+      issuedAt: new Date('2026-11-23T15:00:00Z'),
+    });
   });
 
   it('keeps a null companyId (signed in, no company yet)', async () => {
     const svc = new JwtTokenService(SECRET);
     const { token } = await svc.issue({ address: ADDRESS, companyId: null }, 3600);
-    expect(await svc.verify(token)).toEqual({ address: ADDRESS, companyId: null });
+    expect(await svc.verify(token)).toMatchObject({ address: ADDRESS, companyId: null });
   });
 
   it('returns null for expired, tampered, foreign-key and garbage tokens', async () => {

@@ -60,6 +60,7 @@ function invoice(supplierId: string, buyerId: string, extra: Partial<Invoice> = 
     issueDate: '2026-11-20',
     dueDate: '2026-12-20',
     longerTermAgreed: false,
+    agreementAttachmentId: null,
     maxDiscountBps: null,
     status: 'sent',
     rejectionReason: null,
@@ -230,6 +231,34 @@ describe('account_links migration (static, no database)', () => {
       'alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated',
     );
     expect(text).not.toMatch(/\bgrant\b/);
+  });
+});
+
+describe('invoice term agreement migration (static, no database)', () => {
+  const read = () =>
+    readFileSync(
+      new URL(
+        '../../../../../supabase/migrations/20261129120000_invoice_term_agreement.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    )
+      .replace(/--.*$/gm, '')
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+
+  it('adds a nullable column pointing at an attachment, used by one invoice only', () => {
+    const text = read();
+    expect(text).toContain('alter table public.invoices add column agreement_attachment_id uuid;');
+    expect(text).toContain(
+      'foreign key (agreement_attachment_id) references public.attachments (id)',
+    );
+    expect(text).toContain('unique (agreement_attachment_id)');
+    expect(text).not.toContain('not null');
+  });
+
+  it('changes no policy and no privilege', () => {
+    expect(read()).not.toMatch(/\b(grant|revoke|policy|row level security|drop)\b/);
   });
 });
 

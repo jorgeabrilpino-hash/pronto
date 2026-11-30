@@ -29,7 +29,7 @@ describe('01 RequestChallenge and 02 VerifyChallenge', () => {
       SESSION_TTL_SECONDS * 1000,
     );
     const claims = await uc.authenticate.execute(res.token);
-    expect(claims).toEqual({ address, companyId: null });
+    expect(claims).toMatchObject({ address, companyId: null });
 
     const c = await uc.registerCompany.execute(claims, {
       ruc: '20100070970',
@@ -43,7 +43,7 @@ describe('01 RequestChallenge and 02 VerifyChallenge', () => {
       signedXdr: FakeSignatureVerifier.sign(address, ch2.nonce),
     });
     expect(res2.company?.id).toBe(c.id);
-    expect(await uc.authenticate.execute(res2.token)).toEqual({ address, companyId: c.id });
+    expect(await uc.authenticate.execute(res2.token)).toMatchObject({ address, companyId: c.id });
     expect(a.audit.kinds()).toContain('auth.login');
   });
 

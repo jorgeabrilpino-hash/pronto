@@ -57,11 +57,16 @@ describe('07 SendInvoice', () => {
       k.uc.sendInvoice.execute(supplier.actor, k.invoiceInput(buyer.id, att2, { number: '77' })),
       'INVOICE_DUPLICATE',
     );
-    // A longer term is allowed when agreed in writing.
+    // A longer term is allowed when agreed in writing and the agreement is attached.
     const att3 = await k.readyAttachment(supplier.actor);
+    const agreement = await k.readyAttachment(supplier.actor);
     const long = await k.uc.sendInvoice.execute(
       supplier.actor,
-      k.invoiceInput(buyer.id, att3, { dueDate: '2027-01-30', longerTermAgreed: true }),
+      k.invoiceInput(buyer.id, att3, {
+        dueDate: '2027-01-30',
+        longerTermAgreed: true,
+        agreementAttachmentId: agreement,
+      }),
     );
     expect(long.longerTermAgreed).toBe(true);
   });

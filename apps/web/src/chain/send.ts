@@ -19,7 +19,16 @@ const HORIZON_URL = 'https://horizon-testnet.stellar.org';
 /** SEP-29: base64 of "1" in the account's data entry. */
 const MEMO_REQUIRED = 'MQ==';
 
-export type SendProblem = 'bad_address' | 'self' | 'bad_amount' | 'zero' | 'over_balance';
+export type SendProblem =
+  | 'bad_address'
+  | 'self'
+  | 'bad_amount'
+  | 'ambiguous_amount'
+  | 'zero'
+  | 'over_balance';
+
+/** "1,000" or "1.000": one thousand for some people, one for others. */
+const AMBIGUOUS_AMOUNT = /^\d{1,3}[.,]\d{3}$/;
 
 export type SendCheck =
   | { ok: true; destination: string; units: bigint; amount: string }
@@ -78,7 +87,12 @@ export function checkSend(input: {
   const destination = input.destination.trim();
   const units = toUnits(input.amount);
   const badDestination = destinationProblem(input.from, destination);
-  const badAmount = units === null ? 'bad_amount' : amountProblem(units, parseMoney(input.balance));
+  // Only what a person typed can be ambiguous: `sendUsdc` takes the canonical amount.
+  const badAmount = AMBIGUOUS_AMOUNT.test(input.amount.trim())
+    ? 'ambiguous_amount'
+    : units === null
+      ? 'bad_amount'
+      : amountProblem(units, parseMoney(input.balance));
   if (units === null || badDestination || badAmount) {
     return {
       ok: false,
@@ -88,6 +102,69 @@ export function checkSend(input: {
   }
   return { ok: true, destination, units, amount: toMoneyString(units) };
 }
+
+/** A send that may have reached the network, kept until its sender says they checked it. */
+export interface UnconfirmedSend {
+  destination: string;
+  amount: string;
+  txHash: string | null;
+  /** ISO time of the attempt; empty when the stored note cannot be read. */
+  at: string;
+}
+
+const noteKey = (sender: string) => `pronto.send.unconfirmed.${sender}`;
+/** Holds a note only while the browser storage refuses to take it. */
+const unsaved = new Map<string, string>();
+
+function parseNote(raw: string): UnconfirmedSend {
+  const unreadable = { destination: '', amount: '', txHash: null, at: '' };
+  try {
+    const note = JSON.parse(raw) as Partial<UnconfirmedSend> | null;
+    const { destination, amount, txHash, at } = note ?? {};
+    if (typeof destination !== 'string' || typeof amount !== 'string') return unreadable;
+    // The screen formats this amount, so it must be one.
+    if (!/^\d+(\.\d{1,7})?$/.test(amount)) return unreadable;
+    if (typeof at !== 'string' || (txHash !== null && typeof txHash !== 'string')) {
+      return unreadable;
+    }
+    return { destination, amount, txHash, at };
+  } catch {
+    // Something was noted: better a warning without details than a second payment.
+    return unreadable;
+  }
+}
+
+/** One note per sender address. No method throws, whatever the browser storage does. */
+export const unconfirmedSend = {
+  load(sender: string): UnconfirmedSend | null {
+    let raw = unsaved.get(sender) ?? null;
+    if (raw === null) {
+      try {
+        raw = localStorage.getItem(noteKey(sender));
+      } catch {
+        return null;
+      }
+    }
+    return raw === null ? null : parseNote(raw);
+  },
+  save(sender: string, note: UnconfirmedSend): void {
+    const raw = JSON.stringify(note);
+    try {
+      localStorage.setItem(noteKey(sender), raw);
+      unsaved.delete(sender);
+    } catch {
+      unsaved.set(sender, raw);
+    }
+  },
+  clear(sender: string): void {
+    unsaved.delete(sender);
+    try {
+      localStorage.removeItem(noteKey(sender));
+    } catch {
+      // Nothing to do: without storage there is no stored note.
+    }
+  },
+};
 
 const usdcAsset = () => new Asset('USDC', USDC_ISSUER);
 const horizon = () => new Horizon.Server(HORIZON_URL);
@@ -178,12 +255,22 @@ export async function sendUsdc(
   const signed = TransactionBuilder.fromXDR(await sign(tx.toXDR(), from), Networks.TESTNET);
   // Known before submitting, so an unknown result can still be looked up.
   const hash = toHex(signed.hash());
+  // Noted before submitting: a reload while waiting must not forget the doubt.
+  unconfirmedSend.save(from, {
+    destination: to,
+    amount: toMoneyString(units),
+    txHash: hash,
+    at: new Date().toISOString(),
+  });
   try {
     // The memo requirement was checked above: from here on, errors are about this submit.
     const sent = await server.submitTransaction(signed, { skipMemoRequiredCheck: true });
     if (sent.successful === false) throw new SendError('rejected', hash);
   } catch (error) {
-    throw classify(error, hash);
+    const failure = classify(error, hash);
+    if (failure.kind !== 'unknown') unconfirmedSend.clear(from);
+    throw failure;
   }
+  unconfirmedSend.clear(from);
   return hash;
 }

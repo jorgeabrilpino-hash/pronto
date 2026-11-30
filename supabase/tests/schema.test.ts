@@ -301,6 +301,28 @@ describe('account_links', () => {
 // ---- invoices ----------------------------------------------------------------------------------
 
 describe('invoices', () => {
+  it('keeps the term agreement nullable, on an existing attachment used only once', async () => {
+    const { supplier, buyer, invoice } = await oneInvoice();
+    expect(invoice.agreement_attachment_id).toBeNull();
+    const file = await insert('attachments', attachmentRow(supplier.id));
+    await insert(
+      'invoices',
+      invoiceRow(supplier.id, buyer.id, { agreement_attachment_id: file.id }),
+    );
+    await expectViolation(
+      'invoices',
+      invoiceRow(supplier.id, buyer.id, { agreement_attachment_id: file.id }),
+      UNIQUE,
+      'invoices_agreement_attachment_id_key',
+    );
+    await expectViolation(
+      'invoices',
+      invoiceRow(supplier.id, buyer.id, { agreement_attachment_id: randomUUID() }),
+      FK,
+      'invoices_agreement_attachment_id_fkey',
+    );
+  });
+
   it('accepts a valid invoice with defaults version 1, status sent, currency USDC', async () => {
     const { invoice } = await oneInvoice();
     expect(invoice.version).toBe(1);
@@ -946,8 +968,11 @@ describe('seed.sql', () => {
     expect(statuses.rows[0].inv).toEqual(['cancelled', 'confirmed', 'rejected', 'sent']);
     expect(statuses.rows[0].off).toEqual(['accepted', 'failed', 'open', 'pending', 'reclaimed']);
 
+    // Scoped to the seeded supplier: the shared testnet database also holds demo invoices.
     const counts = await client.query(
-      `select (select count(*) from public.invoices where series = 'F001' and number between '101' and '107')::int as invoices,
+      `select (select count(*) from public.invoices
+                 where series = 'F001' and number in ('101','102','103','104','105','106','107')
+                   and supplier_id in (select id from public.companies where ruc = '20605871241'))::int as invoices,
               (select count(*) from public.offers where id::text like 'b0000000-%')::int as offers`,
     );
     expect(counts.rows[0]).toEqual({ invoices: 7, offers: 5 });

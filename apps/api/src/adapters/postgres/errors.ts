@@ -12,6 +12,10 @@ const BY_CONSTRAINT: Record<string, { code: ErrorCode; message?: string }> = {
   invoices_supplier_series_number_key: { code: 'INVOICE_DUPLICATE' },
   invoices_supplier_not_buyer: { code: 'SELF_INVOICE' },
   invoices_number_format: { code: 'VALIDATION_ERROR', message: 'Invoice number must be canonical' },
+  invoices_agreement_attachment_id_key: {
+    code: 'VALIDATION_ERROR',
+    message: 'The agreement document is already used',
+  },
   offers_one_live_per_invoice: { code: 'OFFER_EXISTS' },
   offers_offer_id_hex_key: { code: 'INTERNAL', message: 'Offer id reused' },
   companies_ruc_key: { code: 'RUC_TAKEN' },

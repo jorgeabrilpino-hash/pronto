@@ -8,6 +8,7 @@ import { IdentityError } from '@/identity/errors';
 import { startGoogle } from '@/identity/google';
 import { pendingIdentity } from '@/identity/pending';
 import { isIdentityConfigured } from '@/identity/supabase';
+import { env } from '@/lib/env';
 import { setWalletKind } from '@/wallet';
 import { AccessNotice } from './access/AccessNotice';
 import { useReturnPath } from './access/returnPath';
@@ -28,7 +29,7 @@ function Way({ hint, children }: { hint: string; children: ReactNode }) {
   );
 }
 
-/** Entrar: wallet, Google, email, and the demo account at the end. */
+/** Entrar: wallet, Google (only when enabled), email, and the demo account at the end. */
 export function Connect() {
   const navigate = useNavigate();
   const session = useSession();
@@ -107,21 +108,26 @@ export function Connect() {
       </section>
 
       <div className="rise flex flex-col gap-4" style={{ animationDelay: '120ms' }}>
-        <Way hint={emailReady ? 'Después unes tu billetera a esa cuenta.' : UNAVAILABLE}>
-          <Button
-            variant="secondary"
-            className={LONG}
-            onClick={enterWithGoogle}
-            loading={busy === 'google'}
-            loadingLabel="Abriendo Google…"
-            disabled={!emailReady || busy !== null}
-          >
-            Continuar con Google
-          </Button>
-          {googleError ? (
-            <AccessNotice error={googleError} onAction={googleOff ? undefined : enterWithGoogle} />
-          ) : null}
-        </Way>
+        {env.enableGoogle ? (
+          <Way hint={emailReady ? 'Después unes tu billetera a esa cuenta.' : UNAVAILABLE}>
+            <Button
+              variant="secondary"
+              className={LONG}
+              onClick={enterWithGoogle}
+              loading={busy === 'google'}
+              loadingLabel="Abriendo Google…"
+              disabled={!emailReady || busy !== null}
+            >
+              Continuar con Google
+            </Button>
+            {googleError ? (
+              <AccessNotice
+                error={googleError}
+                onAction={googleOff ? undefined : enterWithGoogle}
+              />
+            ) : null}
+          </Way>
+        ) : null}
         {emailWay('/registrarme', 'Registrarme con correo', 'Después unes tu billetera.')}
         {emailWay('/iniciar-sesion', 'Iniciar sesión', 'Con tu correo y contraseña.')}
       </div>

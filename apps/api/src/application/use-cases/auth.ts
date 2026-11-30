@@ -11,8 +11,8 @@ import type {
   ChallengeStore,
   CompanyRepository,
   RateLimiter,
+  SessionClaims,
   SignatureVerifier,
-  TokenClaims,
   TokenService,
 } from '../ports';
 import { enforceRateLimit, parseInput, parseOutput, toCompanyDto } from './shared';
@@ -132,7 +132,7 @@ export class VerifyChallenge {
 export class Authenticate {
   constructor(private readonly deps: { tokens: TokenService }) {}
 
-  async execute(token: string | null | undefined): Promise<TokenClaims> {
+  async execute(token: string | null | undefined): Promise<SessionClaims> {
     if (token === null || token === undefined || token === '') {
       throw new DomainError('UNAUTHENTICATED');
     }

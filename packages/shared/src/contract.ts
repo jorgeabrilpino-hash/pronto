@@ -224,6 +224,11 @@ export const CreateInvoiceRequestSchema = z
     longerTermAgreed: z.boolean().default(false),
     maxDiscountBps: BpsSchema.optional(),
     attachmentIds: z.array(IdSchema).min(1).max(2),
+    /**
+     * Written agreement (PDF or image) of a term above 30 days: required then, refused
+     * otherwise. It is not one of `attachmentIds`.
+     */
+    agreementAttachmentId: IdSchema.optional(),
   })
   .refine((d) => d.dueDate > d.issueDate, {
     message: 'dueDate must be after issueDate',
@@ -252,6 +257,8 @@ export const InvoiceSchema = z.object({
   displayStatus: DisplayStatusSchema,
   rejectionReason: z.string().nullable(),
   attachments: z.array(AttachmentSchema),
+  /** Written agreement of a term above 30 days; Pronto does not verify it. */
+  agreementAttachment: AttachmentSchema.nullable(),
   offer: OfferSchema.nullable(),
   createdAt: IsoDateTimeSchema,
 });
@@ -291,6 +298,8 @@ export const ResendInvoiceRequestSchema = z.object({
   issueDate: IsoDateSchema.optional(),
   dueDate: IsoDateSchema.optional(),
   longerTermAgreed: z.boolean().optional(),
+  /** Omitted keeps the stored agreement while the term stays above 30 days. */
+  agreementAttachmentId: IdSchema.optional(),
   maxDiscountBps: BpsSchema.nullable().optional(),
 });
 

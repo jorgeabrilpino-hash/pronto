@@ -281,10 +281,35 @@ describe('business rules', () => {
     );
     const long = { issueDate: '2026-11-20', dueDate: '2026-12-21', longerTermAgreed: false };
     expect(codeOf(() => assertInvoiceDates(long, NOW))).toBe('VALIDATION_ERROR');
-    expect(() => assertInvoiceDates({ ...long, longerTermAgreed: true }, NOW)).not.toThrow();
+    expect(() =>
+      assertInvoiceDates({ ...long, longerTermAgreed: true, agreementAttachmentId: 'a-1' }, NOW),
+    ).not.toThrow();
     expect(() =>
       assertInvoiceDates({ ...long, dueDate: '2026-12-20', longerTermAgreed: false }, NOW),
     ).not.toThrow();
+  });
+
+  it('above 30 days needs both the declaration and the agreement document (S3)', () => {
+    const long = { issueDate: '2026-11-20', dueDate: '2026-12-21', longerTermAgreed: true };
+    const fieldOf = (d: Parameters<typeof assertInvoiceDates>[0]) => {
+      try {
+        assertInvoiceDates(d, NOW);
+      } catch (e) {
+        return `${(e as DomainError).code}:${(e as DomainError).details?.field}`;
+      }
+      return 'ok';
+    };
+    expect(fieldOf(long)).toBe('VALIDATION_ERROR:agreementAttachmentId');
+    expect(fieldOf({ ...long, agreementAttachmentId: null })).toBe(
+      'VALIDATION_ERROR:agreementAttachmentId',
+    );
+    expect(fieldOf({ ...long, longerTermAgreed: false, agreementAttachmentId: 'a-1' })).toBe(
+      'VALIDATION_ERROR:longerTermAgreed',
+    );
+    // 30 days or less: no agreement document is accepted.
+    expect(fieldOf({ ...long, dueDate: '2026-12-20', agreementAttachmentId: 'a-1' })).toBe(
+      'VALIDATION_ERROR:agreementAttachmentId',
+    );
   });
 
   it('isOverdue: due today is not overdue', () => {

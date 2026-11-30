@@ -21,7 +21,7 @@ import { signOut } from './signIn';
 import { Welcome } from './Welcome';
 
 const mocks = vi.hoisted(() => ({
-  config: { url: '', key: '' },
+  config: { url: '', key: '', google: true },
   setWalletKind: vi.fn(),
   disconnect: vi.fn(async () => undefined),
 }));
@@ -50,6 +50,9 @@ vi.mock('@/lib/env', async (importOriginal) => {
       get supabasePublishableKey() {
         return mocks.config.key;
       },
+      get enableGoogle() {
+        return mocks.config.google;
+      },
     },
   };
 });
@@ -67,6 +70,7 @@ beforeEach(() => {
   resetMockIdentities();
   mocks.config.url = SUPABASE;
   mocks.config.key = 'test-publishable-key';
+  mocks.config.google = true;
   mocks.setWalletKind.mockClear();
   mocks.disconnect.mockClear();
   selectMockAccount(SUPPLIER_ADDRESS);
@@ -569,6 +573,44 @@ describe('Google', () => {
     expect(pendingIdentity.load()).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Entrar' }));
     await at(router, '/entrar');
+  });
+});
+
+describe('Google switched off in this build (S2)', () => {
+  beforeEach(() => {
+    mocks.config.google = false;
+  });
+
+  it('offers no Google button and keeps the other ways in', () => {
+    renderAt('/entrar');
+    expect(screen.queryByRole('button', { name: /Google/ })).toBeNull();
+    expect(screen.getByRole('main').textContent).not.toMatch(/Google/);
+    expect(screen.getByRole('button', { name: WALLET_BUTTON })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Registrarme con correo' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toBeInTheDocument();
+  });
+
+  it('the return page drops the fragment and query and goes to Entrar without the token', async () => {
+    // Even an attempt started by this tab is not honoured.
+    server.use(googleSettings(true));
+    vi.spyOn(browser, 'redirect').mockImplementation(() => undefined);
+    const { startGoogle } = await import('@/identity/google');
+    await startGoogle(null);
+    window.history.replaceState(
+      null,
+      '',
+      `/acceso/google?state=abc#access_token=${TOKEN}&token_type=bearer`,
+    );
+    const spy = vi.spyOn(globalThis, 'fetch');
+    const router = renderAt('/acceso/google', { strict: true });
+    await at(router, '/entrar');
+    expect(window.location.pathname).toBe('/acceso/google');
+    expect(window.location.search).toBe('');
+    expect(window.location.hash).toBe('');
+    expect(spy).not.toHaveBeenCalled();
+    expect(pendingIdentity.load()).toBeNull();
+    expect(sessionStore.get()).toBeNull();
+    expect(storedText()).not.toContain(TOKEN);
   });
 });
 

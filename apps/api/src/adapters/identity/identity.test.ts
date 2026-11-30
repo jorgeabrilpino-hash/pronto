@@ -61,6 +61,26 @@ describe('SupabaseIdentityProvider', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it.each([[['email', 'google']], [['google', 'github', 'email']]])(
+    'rejects an identity that mixes email and Google (%j)',
+    async (providers) => {
+      const body = { id: USER_ID, email: EMAIL, app_metadata: { providers } };
+      const f = fakeFetch(() => Response.json(body));
+      expect(await provider(f.fn).verify(ACCESS_TOKEN)).toBeNull();
+    },
+  );
+
+  it.each([
+    ['only email', { providers: ['email'] }],
+    ['only Google', { providers: ['google'] }],
+    ['no providers list', { provider: 'email' }],
+    ['a providers value that is not a list', { providers: 'email,google' }],
+  ])('accepts an identity with %s', async (_label, metadata) => {
+    const body = { id: USER_ID, email: EMAIL, app_metadata: metadata };
+    const f = fakeFetch(() => Response.json(body));
+    expect(await provider(f.fn).verify(ACCESS_TOKEN)).toEqual({ userId: USER_ID, email: EMAIL });
+  });
+
   it.each([401, 403])('a %i answer is an invalid identity (null)', async (status) => {
     const f = fakeFetch(() => Response.json({ msg: 'invalid JWT' }, { status }));
     expect(await provider(f.fn).verify(ACCESS_TOKEN)).toBeNull();

@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '@/api/session';
 import { activateUsdc, type Funds, getFunds, getTestUsdc, TestUsdcError } from '@/chain/funds';
-import { assertCanReceive, SendError, sendUsdc } from '@/chain/send';
+import { assertCanReceive, SendError, sendUsdc, unconfirmedSend } from '@/chain/send';
 import { Settings } from '@/features/company/Settings';
 import { Funds as FirstFunds } from '@/features/funds/Funds';
 import { SUPPLIER_ADDRESS } from '@/mocks/addresses';
@@ -306,6 +306,109 @@ describe('sending USDC', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ya revisé el explorador' }));
     expect(screen.getByLabelText('Importe')).toHaveValue('');
     expect(sendUsdc).toHaveBeenCalledTimes(1);
+  });
+
+  async function sendToUnknown() {
+    vi.mocked(sendUsdc).mockRejectedValue(new SendError('unknown', TX));
+    await openSend();
+    await fill(DESTINATION, '12.5');
+    await userEvent.click(await screen.findByRole('button', CONFIRM));
+    await screen.findByRole('alert');
+  }
+
+  it('keeps the unknown warning after leaving the screen or reloading', async () => {
+    await sendToUnknown();
+    // A new screen with only what the browser stored, as after a reload.
+    cleanup();
+    await openSend();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('No sabemos si el envío llegó');
+    expect(screen.getByRole('dialog')).toHaveTextContent('12,50 USDC');
+    expect(screen.getByRole('dialog')).toHaveTextContent(DESTINATION);
+    expect(screen.getByRole('link', { name: /Ver el envío/ })).toHaveAttribute(
+      'href',
+      `https://stellar.expert/explorer/testnet/tx/${TX}`,
+    );
+    expect(screen.queryByLabelText('Importe')).toBeNull();
+    expect(screen.queryByRole('button', CONFIRM)).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ya revisé el explorador' }));
+    expect(screen.getByLabelText('Importe')).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    cleanup();
+    await openSend();
+    expect(screen.getByLabelText('Importe')).toBeInTheDocument();
+    expect(sendUsdc).toHaveBeenCalledTimes(1);
+  });
+
+  it('the warning belongs to the sender: another account can send', async () => {
+    await sendToUnknown();
+    cleanup();
+    signInAs(DESTINATION);
+    await openSend();
+    expect(screen.getByLabelText('Importe')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the warning of a send that a reload interrupted', async () => {
+    unconfirmedSend.save(SUPPLIER_ADDRESS, {
+      destination: DESTINATION,
+      amount: '3',
+      txHash: null,
+      at: '2026-11-29T15:00:00.000Z',
+    });
+    await openSend();
+    expect(screen.getByRole('alert')).toHaveTextContent('No sabemos si el envío llegó');
+    expect(screen.queryByRole('link', { name: /Ver el envío/ })).toBeNull();
+    expect(screen.queryByLabelText('Importe')).toBeNull();
+  });
+
+  it('does not confirm while another tab left a send to check', async () => {
+    await openSend();
+    await fill(DESTINATION, '12.5');
+    const confirm = await screen.findByRole('button', CONFIRM);
+    unconfirmedSend.save(SUPPLIER_ADDRESS, {
+      destination: DESTINATION,
+      amount: '3',
+      txHash: TX,
+      at: '2026-11-29T15:00:00.000Z',
+    });
+    await userEvent.click(confirm);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No sabemos si el envío llegó');
+    expect(sendUsdc).not.toHaveBeenCalled();
+  });
+
+  it('a storage that fails does not break the screen and keeps the warning', async () => {
+    const broken = () => {
+      throw new Error('SecurityError');
+    };
+    const read = Storage.prototype.getItem;
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+      return key.startsWith('pronto.send.') ? broken() : read.call(this, key);
+    });
+    const write = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      return key.startsWith('pronto.send.') ? broken() : write.call(this, key, value);
+    });
+    try {
+      await sendToUnknown();
+      cleanup();
+      await openSend();
+      expect(screen.getByRole('alert')).toHaveTextContent('No sabemos si el envío llegó');
+      await userEvent.click(screen.getByRole('button', { name: 'Ya revisé el explorador' }));
+      expect(screen.getByLabelText('Importe')).toBeInTheDocument();
+    } finally {
+      vi.mocked(Storage.prototype.getItem).mockRestore();
+      vi.mocked(Storage.prototype.setItem).mockRestore();
+    }
+  });
+
+  it('refuses an ambiguous amount and says how to write it', async () => {
+    await openSend();
+    await fill(DESTINATION, '1,000');
+    expect(await screen.findByText(/sin separador de miles/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', CONFIRM)).toBeNull();
+    expect(sendUsdc).not.toHaveBeenCalled();
   });
 
   it('after a refusal nothing moved, and sending again is allowed', async () => {

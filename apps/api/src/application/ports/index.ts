@@ -26,6 +26,7 @@ export type InvoicePatch = Partial<
     | 'issueDate'
     | 'dueDate'
     | 'longerTermAgreed'
+    | 'agreementAttachmentId'
     | 'maxDiscountBps'
   >
 >;
@@ -78,6 +79,8 @@ export interface AttachmentRepository {
   /** (B2) `sha256` widened to accept null when the storage does not report a hash. */
   markReady(id: string, info: { sizeBytes: number; sha256: string | null }): Promise<Attachment>;
   linkToInvoice(ids: string[], invoiceId: string): Promise<void>;
+  /** Takes the file off `invoiceId`; only its owner sees it again. Other invoices are kept. */
+  unlinkFromInvoice(id: string, invoiceId: string): Promise<void>;
   listByInvoice(invoiceId: string): Promise<Attachment[]>;
 }
 
@@ -137,9 +140,14 @@ export interface TokenClaims {
   companyId: string | null;
 }
 
+/** Claims read from a verified token, with the time it was signed in (`iat`). */
+export interface SessionClaims extends TokenClaims {
+  issuedAt: Date;
+}
+
 export interface TokenService {
   issue(claims: TokenClaims, ttlSeconds: number): Promise<{ token: string; expiresAt: Date }>;
-  verify(token: string): Promise<TokenClaims | null>;
+  verify(token: string): Promise<SessionClaims | null>;
 }
 
 /** A verified email or Google user. Pronto never sees its password. */

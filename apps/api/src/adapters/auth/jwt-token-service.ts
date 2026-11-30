@@ -1,5 +1,5 @@
 import { jwtVerify, SignJWT } from 'jose';
-import type { Clock, TokenClaims, TokenService } from '../../application/ports';
+import type { Clock, SessionClaims, TokenClaims, TokenService } from '../../application/ports';
 
 const ALG = 'HS256';
 const ISSUER = 'pronto-api';
@@ -47,7 +47,7 @@ export class JwtTokenService implements TokenService {
     return { token, expiresAt: new Date(exp * 1000) };
   }
 
-  async verify(token: string): Promise<TokenClaims | null> {
+  async verify(token: string): Promise<SessionClaims | null> {
     try {
       const { payload } = await jwtVerify(token, this.key, {
         algorithms: [ALG],
@@ -56,10 +56,11 @@ export class JwtTokenService implements TokenService {
         currentDate: this.clock.now(),
         requiredClaims: ['exp', 'iat', 'sub'],
       });
-      const { address, companyId, sub } = payload;
+      const { address, companyId, sub, iat } = payload;
       if (typeof address !== 'string' || address === '' || address !== sub) return null;
       if (companyId !== null && typeof companyId !== 'string') return null;
-      return { address, companyId };
+      if (typeof iat !== 'number') return null;
+      return { address, companyId, issuedAt: new Date(iat * 1000) };
     } catch {
       return null;
     }

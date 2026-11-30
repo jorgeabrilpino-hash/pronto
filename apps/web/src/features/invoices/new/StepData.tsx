@@ -9,6 +9,7 @@ import { daysBetween } from '@/lib/format';
 import { parseMoney } from '@/lib/money';
 import type { XmlInvoiceData } from '../parseXml';
 import type { Uploaded } from '../upload';
+import { AgreementField } from './AgreementField';
 
 interface Props {
   buyer: PublicCompany;
@@ -36,6 +37,8 @@ export function StepData({ buyer, doc, prefill, onBack, onSent }: Props) {
   const [due, setDue] = useState(prefill.dueDate ?? '');
   const [maxPct, setMaxPct] = useState('');
   const [agreed, setAgreed] = useState(false);
+  const [agreement, setAgreement] = useState<Uploaded | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -54,7 +57,8 @@ export function StepData({ buyer, doc, prefill, onBack, onSent }: Props) {
         ? undefined
         : 'Entre 0,01 y 50 %',
   };
-  const ready = Object.values(errs).every((e) => e === undefined) && (!longTerm || agreed);
+  const termReady = !longTerm || (agreed && agreement !== null && !uploading);
+  const ready = Object.values(errs).every((e) => e === undefined) && termReady;
 
   async function send() {
     setTouched(true);
@@ -73,6 +77,7 @@ export function StepData({ buyer, doc, prefill, onBack, onSent }: Props) {
         longerTermAgreed: longTerm && agreed,
         ...(maxBps !== undefined ? { maxDiscountBps: maxBps } : {}),
         attachmentIds: [doc.id],
+        ...(longTerm && agreement ? { agreementAttachmentId: agreement.id } : {}),
       });
       onSent(inv.id);
     } catch (e) {
@@ -153,15 +158,15 @@ export function StepData({ buyer, doc, prefill, onBack, onSent }: Props) {
         hint="Tu cliente verá un aviso si ofrece más."
       />
       {longTerm ? (
-        <label className="flex min-h-11 items-start gap-3 text-[15px]">
-          <input
-            type="checkbox"
-            checked={agreed}
-            onChange={(e) => setAgreed(e.target.checked)}
-            className="mt-1 size-5 accent-ink"
-          />
-          <span>El plazo mayor a 30 días fue pactado por escrito con mi cliente.</span>
-        </label>
+        <AgreementField
+          document={agreement}
+          onDocument={setAgreement}
+          agreed={agreed}
+          onAgreed={setAgreed}
+          uploading={uploading}
+          onUploading={setUploading}
+          showMissing={touched}
+        />
       ) : null}
       {error ? <ErrorNotice error={error} onAction={() => void send()} /> : null}
     </Screen>

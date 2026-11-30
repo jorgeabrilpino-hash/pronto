@@ -132,6 +132,65 @@ describe('mock API: invoices', () => {
       ),
     ).toBe('INVOICE_OVERDUE');
   });
+
+  async function file(kind: 'pdf' | 'xml' = 'pdf') {
+    const mime = kind === 'pdf' ? 'application/pdf' : 'application/xml';
+    const slot = await api.uploadUrl({ kind, mime, sizeBytes: 1000 });
+    await api.completeUpload(slot.attachmentId);
+    return slot.attachmentId;
+  }
+
+  it('asks for the agreement above 30 days, and keeps it while the term needs it', async () => {
+    await loginAs(ADDR.supplier);
+    const buyer = await api.lookup({ code: 'PR-4N8WTD' });
+    const day = (offset: number) =>
+      new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const document = await file();
+    const agreement = await file();
+    const body = {
+      buyerCompanyId: buyer.id,
+      series: 'F001',
+      number: '901',
+      faceAmount: '500',
+      currency: 'USDC' as const,
+      issueDate: day(-1),
+      dueDate: day(45),
+      longerTermAgreed: true,
+      attachmentIds: [document],
+    };
+    const field = async (p: Promise<unknown>) => {
+      const error = await p.then(
+        () => null,
+        (e: unknown) => e as ApiError,
+      );
+      return `${error?.code}:${(error?.details as { field?: string } | undefined)?.field}`;
+    };
+    const refused = 'VALIDATION_ERROR:agreementAttachmentId';
+    expect(await field(api.sendInvoice(body))).toBe(refused);
+    for (const bad of [document, await file('xml'), crypto.randomUUID()]) {
+      expect(await field(api.sendInvoice({ ...body, agreementAttachmentId: bad }))).toBe(refused);
+    }
+    expect(
+      await field(api.sendInvoice({ ...body, dueDate: day(20), agreementAttachmentId: agreement })),
+    ).toBe(refused);
+
+    const sent = await api.sendInvoice({ ...body, agreementAttachmentId: agreement });
+    expect(sent.agreementAttachment?.id).toBe(agreement);
+    expect(sent.attachments.map((a) => a.id)).toEqual([document]);
+
+    await loginAs(ADDR.buyer);
+    await expect(api.attachmentUrl(agreement)).resolves.toHaveProperty('url');
+    await api.rejectInvoice(sent.id, 'Monto distinto');
+
+    await loginAs(ADDR.supplier);
+    expect((await api.resendInvoice(sent.id, {})).agreementAttachment?.id).toBe(agreement);
+    await loginAs(ADDR.buyer);
+    await api.rejectInvoice(sent.id, 'Fecha distinta');
+    await loginAs(ADDR.supplier);
+    const shorter = await api.resendInvoice(sent.id, { dueDate: day(20) });
+    expect(shorter.agreementAttachment).toBeNull();
+    expect(shorter.attachments.map((a) => a.id)).toEqual([document]);
+  });
 });
 
 describe('mock API: offer lifecycle', () => {

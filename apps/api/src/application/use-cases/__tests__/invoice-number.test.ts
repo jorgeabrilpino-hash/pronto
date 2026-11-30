@@ -100,6 +100,7 @@ describe('canonical invoice numbers', () => {
       issueDate: '2026-11-20',
       dueDate: '2026-12-20',
       longerTermAgreed: false,
+      agreementAttachmentId: null,
       maxDiscountBps: null,
       status: 'sent',
       rejectionReason: null,

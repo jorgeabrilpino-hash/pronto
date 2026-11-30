@@ -49,6 +49,7 @@ interface InvoiceRow {
   status: InvoiceStatus;
   rejectionReason: string | null;
   attachmentIds: string[];
+  agreementAttachmentId: string | null;
   createdAt: string;
 }
 
@@ -199,6 +200,7 @@ function seed(): void {
       status,
       rejectionReason: null,
       attachmentIds: [doc(from)],
+      agreementAttachmentId: null,
       createdAt: iso(addDays(now, dueIn - 29)),
       ...extra,
     };
@@ -304,6 +306,35 @@ function offerDto(o: OfferRow): Offer {
   return { ...o, contractId: MOCK_CONTRACT_ID };
 }
 
+function attachmentDto(id: string) {
+  const a = state.attachments.find((x) => x.id === id);
+  return a ? [{ id: a.id, kind: a.kind, mime: a.mime, sizeBytes: a.sizeBytes }] : [];
+}
+
+function termDays(issueDate: string, dueDate: string): number {
+  return Math.round((Date.parse(dueDate) - Date.parse(issueDate)) / DAY);
+}
+
+/** Same rules as the API: required above 30 days, refused otherwise. */
+function checkAgreement(
+  ownerId: string,
+  longTerm: boolean,
+  id: string | null,
+  documentIds: string[],
+  invoiceId: string | null,
+): void {
+  const refuse = () =>
+    new DomainError('VALIDATION_ERROR', undefined, { field: 'agreementAttachmentId' });
+  if (longTerm !== (id !== null)) throw refuse();
+  if (id === null) return;
+  const a = state.attachments.find((x) => x.id === id);
+  if (!a || a.ownerId !== ownerId || !a.ready || a.kind === 'xml') throw refuse();
+  const usedElsewhere = state.invoices.some(
+    (i) => i.id !== invoiceId && (i.attachmentIds.includes(id) || i.agreementAttachmentId === id),
+  );
+  if (documentIds.includes(id) || usedElsewhere) throw refuse();
+}
+
 function invoiceDto(inv: InvoiceRow): Invoice {
   const offer = offerFor(inv.id);
   return {
@@ -321,10 +352,11 @@ function invoiceDto(inv: InvoiceRow): Invoice {
     status: inv.status,
     displayStatus: displayStatus(inv, offer),
     rejectionReason: inv.rejectionReason,
-    attachments: inv.attachmentIds.flatMap((id) => {
-      const a = state.attachments.find((x) => x.id === id);
-      return a ? [{ id: a.id, kind: a.kind, mime: a.mime, sizeBytes: a.sizeBytes }] : [];
-    }),
+    attachments: inv.attachmentIds.flatMap(attachmentDto),
+    agreementAttachment:
+      inv.agreementAttachmentId === null
+        ? null
+        : (attachmentDto(inv.agreementAttachmentId)[0] ?? null),
     offer: offer ? offerDto(offer) : null,
     createdAt: inv.createdAt,
   };
@@ -469,7 +501,9 @@ export function attachmentUrl(address: string | null, id: string, origin: string
     a &&
     (a.ownerId === me.id ||
       state.invoices.some(
-        (i) => i.attachmentIds.includes(id) && (i.supplierId === me.id || i.buyerId === me.id),
+        (i) =>
+          (i.attachmentIds.includes(id) || i.agreementAttachmentId === id) &&
+          (i.supplierId === me.id || i.buyerId === me.id),
       ));
   if (!a || !visible) throw new DomainError('ATTACHMENT_INVALID');
   return { url: `${origin}/mock/${a.kind === 'image' ? 'factura-demo.svg' : 'factura-demo.pdf'}` };
@@ -487,6 +521,7 @@ export interface SendInvoiceInput {
   longerTermAgreed: boolean;
   maxDiscountBps?: number | undefined;
   attachmentIds: string[];
+  agreementAttachmentId?: string | undefined;
 }
 
 export function sendInvoice(address: string | null, input: SendInvoiceInput): Invoice {
@@ -499,10 +534,12 @@ export function sendInvoice(address: string | null, input: SendInvoiceInput): In
   if (input.issueDate > today) {
     throw new DomainError('VALIDATION_ERROR', undefined, { field: 'issueDate' });
   }
-  const term = Math.round((Date.parse(input.dueDate) - Date.parse(input.issueDate)) / DAY);
-  if (term > 30 && !input.longerTermAgreed) {
+  const longTerm = termDays(input.issueDate, input.dueDate) > 30;
+  if (longTerm && !input.longerTermAgreed) {
     throw new DomainError('VALIDATION_ERROR', undefined, { field: 'longerTermAgreed' });
   }
+  const agreementId = input.agreementAttachmentId ?? null;
+  checkAgreement(me.id, longTerm, agreementId, input.attachmentIds, null);
   const duplicate = state.invoices.some(
     (i) =>
       i.supplierId === me.id &&
@@ -529,6 +566,7 @@ export function sendInvoice(address: string | null, input: SendInvoiceInput): In
     status: 'sent',
     rejectionReason: null,
     attachmentIds: input.attachmentIds,
+    agreementAttachmentId: agreementId,
     createdAt: iso(clock.now()),
   };
   state.invoices.push(row);
@@ -585,7 +623,16 @@ export function transition(
   } else {
     need('supplier');
     if (row.status !== 'rejected') throw new DomainError('INVALID_STATE');
-    Object.assign(row, patch.resend ?? {});
+    const next = { ...row, ...patch.resend };
+    const longTerm = termDays(next.issueDate, next.dueDate) > 30;
+    if (longTerm && !next.longerTermAgreed) {
+      throw new DomainError('VALIDATION_ERROR', undefined, { field: 'longerTermAgreed' });
+    }
+    // The stored agreement stays only while the term is still above 30 days.
+    const agreementId =
+      patch.resend?.agreementAttachmentId ?? (longTerm ? row.agreementAttachmentId : null);
+    checkAgreement(me.id, longTerm, agreementId, row.attachmentIds, row.id);
+    Object.assign(row, patch.resend ?? {}, { agreementAttachmentId: agreementId });
     row.status = 'sent';
     row.rejectionReason = null;
   }

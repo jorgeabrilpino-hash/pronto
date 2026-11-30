@@ -6,12 +6,28 @@ import { IconSpinner } from '@/components/icons';
 import { Screen } from '@/components/Screen';
 import { IdentityError } from '@/identity/errors';
 import { takeGoogleReturn } from '@/identity/google';
+import { env } from '@/lib/env';
 import { AccessNotice } from './AccessNotice';
 import { continueWithIdentity } from './continueWithIdentity';
 import { safeReturnPath } from './returnPath';
 
-/** Where Google sends the person back: read the token, clean the address bar, move on. */
+/** With Google switched off: clean the address bar, ignore what arrived and go to Entrar. */
+function GoogleSwitchedOff() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    // Strips the fragment and query and forgets any attempt. The token is never used.
+    takeGoogleReturn();
+    navigate('/entrar', { replace: true });
+  }, [navigate]);
+  return null;
+}
+
 export function GoogleReturnPage() {
+  return env.enableGoogle ? <GoogleReturn /> : <GoogleSwitchedOff />;
+}
+
+/** Where Google sends the person back: read the token, clean the address bar, move on. */
+function GoogleReturn() {
   const navigate = useNavigate();
   const [from, setFrom] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);

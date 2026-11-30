@@ -18,4 +18,8 @@ export const env = {
   /** Email and Google sign-in (Supabase Auth). Public values; empty means not available. */
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL ?? '',
   supabasePublishableKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '',
+  /** Google sign-in is not finished: hidden unless this build enables it explicitly. */
+  get enableGoogle(): boolean {
+    return import.meta.env.VITE_ENABLE_GOOGLE === 'true';
+  },
 } as const;

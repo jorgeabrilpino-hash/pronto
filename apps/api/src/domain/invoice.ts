@@ -123,11 +123,14 @@ export interface InvoiceDates {
   issueDate: string;
   dueDate: string;
   longerTermAgreed: boolean;
+  /** The attached written agreement of a term above 30 days. */
+  agreementAttachmentId?: string | null | undefined;
 }
 
 /**
- * Invoice rules: due date after issue date, issue date not in the future, not overdue,
- * and `longerTermAgreed` when the term exceeds 30 days.
+ * Invoice rules: due date after issue date, issue date not in the future and not overdue.
+ * A term above 30 days needs `longerTermAgreed` and the agreement document; a shorter one
+ * takes no such document. Pronto stores the document and does not verify it.
  */
 export function assertInvoiceDates(d: InvoiceDates, now: Date): void {
   const today = todayIso(now);
@@ -144,11 +147,26 @@ export function assertInvoiceDates(d: InvoiceDates, now: Date): void {
   if (isOverdue(d.dueDate, now)) {
     throw new DomainError('INVOICE_OVERDUE', 'The invoice is overdue', { dueDate: d.dueDate });
   }
-  if (daysBetween(d.issueDate, d.dueDate) > LEGAL_TERM_DAYS && !d.longerTermAgreed) {
+  const longTerm = isLongTerm(d.issueDate, d.dueDate);
+  if (longTerm && !d.longerTermAgreed) {
     throw new DomainError('VALIDATION_ERROR', 'A term above 30 days must be agreed in writing', {
       field: 'longerTermAgreed',
     });
   }
+  const attached = d.agreementAttachmentId !== undefined && d.agreementAttachmentId !== null;
+  if (longTerm !== attached) {
+    throw new DomainError(
+      'VALIDATION_ERROR',
+      longTerm
+        ? 'A term above 30 days needs the written agreement attached'
+        : 'A term of 30 days or less takes no agreement document',
+      { field: 'agreementAttachmentId' },
+    );
+  }
+}
+
+export function isLongTerm(issueDate: string, dueDate: string): boolean {
+  return daysBetween(issueDate, dueDate) > LEGAL_TERM_DAYS;
 }
 
 /** Overdue when the due date is earlier than today (Lima). Due today is not overdue. */

@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NetworkError } from '@/api/errors';
 import { WalletError } from '@/wallet/types';
 import { getFunds, USDC_ISSUER } from './funds';
-import { assertCanReceive, checkSend, sendUsdc } from './send';
+import { assertCanReceive, checkSend, sendUsdc, unconfirmedSend } from './send';
 
 const { envMock, sign } = vi.hoisted(() => ({
   envMock: { useMocks: false, networkPassphrase: 'Test SDF Network ; September 2015' },
@@ -83,8 +83,21 @@ beforeEach(() => {
   sign.mockClear();
   sign.mockImplementation(async (xdr) => xdr);
   horizon = spies();
+  storage = new Map();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+    removeItem: (key: string) => void storage.delete(key),
+  });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  unconfirmedSend.clear(from);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** The browser storage of this node environment. */
+let storage: Map<string, string>;
 
 describe('checkSend', () => {
   const base = { from, destination: to, amount: '12.5', balance: '120.5000000' };
@@ -117,6 +130,32 @@ describe('checkSend', () => {
         destination: 'bad_address',
       });
     }
+  });
+
+  it.each(['1,000', '1.000', '12.500', '120,000', ' 1.000 ', '0,125'])(
+    'refuses %j: the separator could mean thousands or decimals',
+    (amount) => {
+      expect(checkSend({ ...base, amount })).toMatchObject({
+        ok: false,
+        amount: 'ambiguous_amount',
+      });
+    },
+  );
+
+  it.each([
+    ['100', '100'],
+    ['1,0000', '1'],
+    ['1.00', '1'],
+    ['0.1250', '0.125'],
+    ['1,5', '1.5'],
+  ])('reads the unambiguous amount %j as %s', (amount, canonical) => {
+    expect(checkSend({ ...base, amount })).toMatchObject({ ok: true, amount: canonical });
+  });
+
+  it('submits a canonical amount with 3 decimals that came from the check', async () => {
+    // `checkSend` answers "0.125": sendUsdc must not call that ambiguous again.
+    await expect(send('0.125')).resolves.toMatch(/^[0-9a-f]{64}$/);
+    expect((submitted().operations[0] as Operation.Payment).amount).toBe('0.1250000');
   });
 
   it('refuses sending to yourself', () => {
@@ -253,6 +292,64 @@ describe('sendUsdc', () => {
       Buffer.from(submitted().hash()).toString('hex'),
     );
     expect(horizon.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('notes the send before submitting, so a reload mid way keeps the doubt', async () => {
+    let during: unknown;
+    horizon.submit.mockImplementation(async () => {
+      during = unconfirmedSend.load(from);
+      return { successful: true } as never;
+    });
+    await send('12.5');
+    expect(during).toMatchObject({
+      destination: to,
+      amount: '12.5',
+      txHash: Buffer.from(submitted().hash()).toString('hex'),
+    });
+    expect(unconfirmedSend.load(from)).toBeNull();
+  });
+
+  it('keeps the note of an unknown result and drops it after a definitive refusal', async () => {
+    horizon.submit.mockRejectedValueOnce(new Error('Network Error'));
+    await expect(send('12.5')).rejects.toMatchObject({ kind: 'unknown' });
+    expect(storage.get(`pronto.send.unconfirmed.${from}`)).toContain(to);
+    expect(unconfirmedSend.load(from)?.at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // Another sender has its own note.
+    expect(unconfirmedSend.load(to)).toBeNull();
+
+    unconfirmedSend.clear(from);
+    horizon.submit.mockRejectedValueOnce(refused('tx_bad_seq'));
+    await expect(send('12.5')).rejects.toMatchObject({ kind: 'rejected' });
+    expect(unconfirmedSend.load(from)).toBeNull();
+  });
+
+  it('writes no note when the signature never happens', async () => {
+    sign.mockRejectedValue(new WalletError('rejected'));
+    await expect(send()).rejects.toBeInstanceOf(WalletError);
+    expect(unconfirmedSend.load(from)).toBeNull();
+  });
+
+  it('a broken storage never breaks a send, and the note lasts while the page does', async () => {
+    const broken = () => {
+      throw new Error('SecurityError');
+    };
+    vi.stubGlobal('localStorage', { getItem: broken, setItem: broken, removeItem: broken });
+    horizon.submit.mockRejectedValueOnce(new Error('Network Error'));
+    await expect(send('12.5')).rejects.toMatchObject({ kind: 'unknown' });
+    expect(unconfirmedSend.load(from)).toMatchObject({ destination: to, amount: '12.5' });
+    unconfirmedSend.clear(from);
+    expect(unconfirmedSend.load(from)).toBeNull();
+    await expect(send('12.5')).resolves.toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('an unreadable note still counts as a send to check', () => {
+    storage.set(`pronto.send.unconfirmed.${from}`, '{not json');
+    expect(unconfirmedSend.load(from)).toEqual({
+      destination: '',
+      amount: '',
+      txHash: null,
+      at: '',
+    });
   });
 
   it('moves only mock money in mock mode, without signing', async () => {

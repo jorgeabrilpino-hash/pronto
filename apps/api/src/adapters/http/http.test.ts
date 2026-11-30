@@ -329,7 +329,7 @@ describe('POST /v1/auth/exchange', () => {
     const body = AuthExchangeResponseSchema.parse(await res.json());
     if (!body.linked) throw new Error('expected a linked account');
     expect(body).toMatchObject({ email: ANA.email, wallet: wallet(20), company: null });
-    expect(await t.useCases.authenticate.execute(body.token)).toEqual({
+    expect(await t.useCases.authenticate.execute(body.token)).toMatchObject({
       address: wallet(20),
       companyId: null,
     });
@@ -390,6 +390,16 @@ describe('POST /v1/auth/link', () => {
     await expectError(await post(t, '/v1/auth/link', body), 'UNAUTHENTICATED');
     await expectError(await post(t, '/v1/auth/link', body, ACCESS_TOKEN), 'UNAUTHENTICATED');
     expect(await t.adapters.accountLinks.byUser(ANA.userId)).toBeNull();
+  });
+
+  it('needs a session signed in the last 5 minutes (401 CHALLENGE_EXPIRED)', async () => {
+    const t = withIdentities();
+    const session = await login(t, 27);
+    t.adapters.clock.advanceSeconds(301);
+    await expectError(await link(t, ACCESS_TOKEN, session), 'CHALLENGE_EXPIRED', 401);
+    expect(await t.adapters.accountLinks.byUser(ANA.userId)).toBeNull();
+    // Signing again gives a fresh session that can link.
+    expect((await link(t, ACCESS_TOKEN, await login(t, 27))).status).toBe(200);
   });
 
   it('links the session wallet and is idempotent for the same pair', async () => {

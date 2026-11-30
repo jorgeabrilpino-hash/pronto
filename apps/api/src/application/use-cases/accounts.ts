@@ -30,8 +30,23 @@ import {
  * stores which wallet it belongs to. A link is created while the caller holds the Pronto
  * session of that wallet, and it is never moved or deleted here. For that reason a session
  * issued by the exchange cannot create a new link: its wallet already has one.
+ * Because a link is permanent, the session must also have been signed in the last minutes.
  * Audit entries never carry access tokens, session tokens or emails.
  */
+
+/** A link needs a session signed at most this long ago (S1). */
+export const LINK_SESSION_MAX_AGE_SECONDS = 300;
+
+/** An old session, or one that does not say when it was signed, must sign again. */
+function requireFreshSession(actor: Actor, now: Date): void {
+  const { issuedAt } = actor;
+  if (
+    issuedAt === undefined ||
+    now.getTime() - issuedAt.getTime() > LINK_SESSION_MAX_AGE_SECONDS * 1000
+  ) {
+    throw new DomainError('CHALLENGE_EXPIRED', 'Sign again to link the account');
+  }
+}
 
 /** Exchange is public: one caller IP gets the same budget as the challenge, on its own key. */
 export const EXCHANGE_CLIENT_RATE = { windowSeconds: 60, max: 10 } as const;
@@ -128,7 +143,9 @@ export class LinkAccount {
     actor: Actor | null,
     input: unknown,
   ): Promise<z.output<typeof AuthLinkResponseSchema>> {
-    const { address } = requireActor(actor);
+    const session = requireActor(actor);
+    requireFreshSession(session, this.deps.clock.now());
+    const { address } = session;
     const { accessToken } = parseInput(IdentityTokenRequestSchema, input);
     await enforceRateLimit(
       this.deps.rateLimiter,

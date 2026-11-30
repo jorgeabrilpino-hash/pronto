@@ -149,6 +149,7 @@ function toInvoice(r: Selectable<Invoices>): Invoice {
     issueDate: r.issue_date,
     dueDate: r.due_date,
     longerTermAgreed: r.longer_term_agreed,
+    agreementAttachmentId: r.agreement_attachment_id,
     maxDiscountBps: r.max_discount_bps,
     status: r.status as InvoiceStatus,
     rejectionReason: r.rejection_reason,
@@ -168,6 +169,9 @@ function invoicePatchToRow(patch: InvoicePatch): Updateable<Invoices> {
   if (patch.issueDate !== undefined) row.issue_date = patch.issueDate;
   if (patch.dueDate !== undefined) row.due_date = patch.dueDate;
   if (patch.longerTermAgreed !== undefined) row.longer_term_agreed = patch.longerTermAgreed;
+  if (patch.agreementAttachmentId !== undefined) {
+    row.agreement_attachment_id = patch.agreementAttachmentId;
+  }
   if (patch.maxDiscountBps !== undefined) row.max_discount_bps = patch.maxDiscountBps;
   return row;
 }
@@ -190,6 +194,7 @@ export class PgInvoiceRepository implements InvoiceRepository {
           issue_date: invoice.issueDate,
           due_date: invoice.dueDate,
           longer_term_agreed: invoice.longerTermAgreed,
+          agreement_attachment_id: invoice.agreementAttachmentId,
           max_discount_bps: invoice.maxDiscountBps,
           status: invoice.status,
           rejection_reason: invoice.rejectionReason,
@@ -470,6 +475,15 @@ export class PgAttachmentRepository implements AttachmentRepository {
       .updateTable('attachments')
       .set({ invoice_id: invoiceId })
       .where('id', 'in', valid)
+      .execute();
+  }
+  async unlinkFromInvoice(id: string, invoiceId: string): Promise<void> {
+    if (!isUuid(id) || !isUuid(invoiceId)) return;
+    await this.db
+      .updateTable('attachments')
+      .set({ invoice_id: null })
+      .where('id', '=', id)
+      .where('invoice_id', '=', invoiceId)
       .execute();
   }
   async listByInvoice(invoiceId: string): Promise<Attachment[]> {

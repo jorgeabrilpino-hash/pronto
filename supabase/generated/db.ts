@@ -90,6 +90,7 @@ export interface Invites {
 }
 
 export interface Invoices {
+  agreement_attachment_id: string | null;
   buyer_id: string;
   created_at: Generated<Timestamp>;
   currency: Generated<string>;

@@ -16,6 +16,7 @@ import {
   displayStatus,
   type InvoiceAction,
   isActiveOffer,
+  isLongTerm,
   nextStatus,
 } from '../../domain/invoice';
 import type { Invoice, Offer } from '../../domain/types';
@@ -64,6 +65,35 @@ function attachmentInvalid(reason: string): DomainError {
   return new DomainError('ATTACHMENT_INVALID', 'Invalid attachment', { reason });
 }
 
+function agreementInvalid(reason: string): DomainError {
+  return new DomainError('VALIDATION_ERROR', 'Invalid agreement document', {
+    field: 'agreementAttachmentId',
+    reason,
+  });
+}
+
+/**
+ * The written agreement of a long term: a ready PDF or image of the supplier that is not one
+ * of the invoice documents. It must be unused, unless it is already this invoice's agreement.
+ */
+async function checkAgreement(
+  attachments: AttachmentRepository,
+  ownerId: string,
+  id: string,
+  documentIds: readonly string[],
+  current: Pick<Invoice, 'id' | 'agreementAttachmentId'> | null,
+): Promise<void> {
+  if (documentIds.includes(id)) throw agreementInvalid('it is an invoice document');
+  const a = await attachments.byId(id);
+  if (a === null || a.ownerCompanyId !== ownerId) throw agreementInvalid('not found');
+  if (a.status !== 'ready') throw agreementInvalid('upload not completed');
+  if (a.kind !== 'pdf' && a.kind !== 'image') throw agreementInvalid('must be a PDF or an image');
+  const kept = current !== null && current.agreementAttachmentId === id;
+  if (a.invoiceId !== null && !(kept && a.invoiceId === current.id)) {
+    throw agreementInvalid('already used');
+  }
+}
+
 /** 07 SendInvoice: the supplier creates a `sent` invoice for a registered buyer. */
 export class SendInvoice {
   constructor(private readonly deps: InvoiceDeps & { ids: IdGenerator }) {}
@@ -84,6 +114,10 @@ export class SendInvoice {
       });
     }
     await this.checkAttachments(me.id, req.attachmentIds);
+    const agreementId = req.agreementAttachmentId ?? null;
+    if (agreementId !== null) {
+      await checkAgreement(this.deps.attachments, me.id, agreementId, req.attachmentIds, null);
+    }
 
     const invoice: Invoice = {
       id: this.deps.ids.uuid(),
@@ -96,6 +130,7 @@ export class SendInvoice {
       issueDate: req.issueDate,
       dueDate: req.dueDate,
       longerTermAgreed: req.longerTermAgreed,
+      agreementAttachmentId: agreementId,
       maxDiscountBps: req.maxDiscountBps ?? null,
       status: 'sent',
       rejectionReason: null,
@@ -104,7 +139,11 @@ export class SendInvoice {
       updatedAt: now,
     };
     await this.deps.invoices.insert(invoice);
-    await this.deps.attachments.linkToInvoice(req.attachmentIds, invoice.id);
+    // The agreement is linked like a document: only both parties can download it.
+    await this.deps.attachments.linkToInvoice(
+      agreementId === null ? req.attachmentIds : [...req.attachmentIds, agreementId],
+      invoice.id,
+    );
     await this.deps.audit.record({
       kind: 'invoice.sent',
       actorCompanyId: me.id,
@@ -199,6 +238,8 @@ async function transition(
   extra: InvoicePatch = {},
   validate?: (invoice: Invoice, role: Role) => Promise<void>,
   liveOfferCheck?: (offers: Offer[]) => Promise<boolean>,
+  /** Runs only after the update won, with the invoice as it was read before. */
+  afterUpdate?: (before: Invoice) => Promise<void>,
 ): Promise<InvoiceDto> {
   const me = await requireCompany(deps.companies, actor);
   requireProfile(me, ACTION_ACTOR[action]);
@@ -217,6 +258,7 @@ async function transition(
   if (updated === null) {
     throw new DomainError('INVALID_STATE', 'The invoice changed meanwhile', { invoiceId });
   }
+  if (afterUpdate !== undefined) await afterUpdate(invoice);
   await deps.audit.record({
     kind: AUDIT_KIND[action],
     actorCompanyId: me.id,
@@ -264,12 +306,17 @@ export class EditAndResend {
   async execute(actor: Actor | null, invoiceId: string, input: unknown): Promise<InvoiceDto> {
     const req = parseInput(ResendInvoiceRequestSchema, input);
     const patch: InvoicePatch = { rejectionReason: null };
-    return transition(this.deps, actor, invoiceId, 'resend', patch, async (invoice) => {
+    const validate = async (invoice: Invoice) => {
       const ref = parseInvoiceRef(req.series ?? invoice.series, req.number ?? invoice.number);
+      const issueDate = req.issueDate ?? invoice.issueDate;
+      const dueDate = req.dueDate ?? invoice.dueDate;
+      // The stored agreement stays only while the term is still above 30 days.
+      const kept = isLongTerm(issueDate, dueDate) ? invoice.agreementAttachmentId : null;
       const dates = {
-        issueDate: req.issueDate ?? invoice.issueDate,
-        dueDate: req.dueDate ?? invoice.dueDate,
+        issueDate,
+        dueDate,
         longerTermAgreed: req.longerTermAgreed ?? invoice.longerTermAgreed,
+        agreementAttachmentId: req.agreementAttachmentId ?? kept,
       };
       assertInvoiceDates(dates, this.deps.clock.now());
       const refChanged = ref.series !== invoice.series || ref.number !== invoice.number;
@@ -279,9 +326,36 @@ export class EditAndResend {
       ) {
         throw new DomainError('INVOICE_DUPLICATE', undefined, { ...ref });
       }
+      if (req.agreementAttachmentId !== undefined) {
+        await checkAgreement(
+          this.deps.attachments,
+          invoice.supplierId,
+          req.agreementAttachmentId,
+          [],
+          invoice,
+        );
+      }
       Object.assign(patch, ref, dates);
       if (req.faceAmount !== undefined) patch.faceAmount = parseMoney(req.faceAmount);
       if (req.maxDiscountBps !== undefined) patch.maxDiscountBps = req.maxDiscountBps;
-    });
+    };
+    return transition(
+      this.deps,
+      actor,
+      invoiceId,
+      'resend',
+      patch,
+      validate,
+      undefined,
+      async (before) => {
+        const previous = before.agreementAttachmentId;
+        const next = patch.agreementAttachmentId ?? null;
+        if (previous === next) return;
+        if (previous !== null) {
+          await this.deps.attachments.unlinkFromInvoice(previous, before.id);
+        }
+        if (next !== null) await this.deps.attachments.linkToInvoice([next], before.id);
+      },
+    );
   }
 }

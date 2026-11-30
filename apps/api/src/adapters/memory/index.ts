@@ -24,6 +24,7 @@ import type {
   OfferPatch,
   OfferRepository,
   RateLimiter,
+  SessionClaims,
   SignatureVerifier,
   TokenClaims,
   TokenService,
@@ -291,6 +292,12 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
       if (a !== undefined) this.rows.set(id, { ...a, invoiceId });
     }
   }
+  async unlinkFromInvoice(id: string, invoiceId: string): Promise<void> {
+    const a = this.rows.get(id);
+    if (a !== undefined && a.invoiceId === invoiceId) {
+      this.rows.set(id, { ...a, invoiceId: null });
+    }
+  }
   async listByInvoice(invoiceId: string): Promise<Attachment[]> {
     return [...this.rows.values()].filter((a) => a.invoiceId === invoiceId).map(copy);
   }
@@ -421,7 +428,7 @@ export class FakeSignatureVerifier implements SignatureVerifier {
 }
 
 export class FakeTokenService implements TokenService {
-  private readonly tokens = new Map<string, { claims: TokenClaims; expiresAt: Date }>();
+  private readonly tokens = new Map<string, { claims: SessionClaims; expiresAt: Date }>();
   constructor(
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
@@ -433,10 +440,12 @@ export class FakeTokenService implements TokenService {
   ): Promise<{ token: string; expiresAt: Date }> {
     const token = this.ids.token();
     const expiresAt = new Date(this.clock.now().getTime() + ttlSeconds * 1000);
-    this.tokens.set(token, { claims: { ...claims }, expiresAt });
+    const { address, companyId } = claims;
+    const issuedAt = this.clock.now();
+    this.tokens.set(token, { claims: { address, companyId, issuedAt }, expiresAt });
     return { token, expiresAt };
   }
-  async verify(token: string): Promise<TokenClaims | null> {
+  async verify(token: string): Promise<SessionClaims | null> {
     const row = this.tokens.get(token);
     if (row === undefined || this.clock.now().getTime() >= row.expiresAt.getTime()) return null;
     return { ...row.claims };

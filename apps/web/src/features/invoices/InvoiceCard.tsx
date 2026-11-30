@@ -17,7 +17,7 @@ function safeUrl(url: string): boolean {
   }
 }
 
-function DocumentLink({ attachmentId }: { attachmentId: string }) {
+function DocumentLink({ attachmentId, label }: { attachmentId: string; label: string }) {
   const [busy, setBusy] = useState(false);
   async function open() {
     setBusy(true);
@@ -43,7 +43,7 @@ function DocumentLink({ attachmentId }: { attachmentId: string }) {
       className="inline-flex min-h-11 items-center gap-2 self-start text-[15px] font-medium underline underline-offset-4 disabled:opacity-40"
     >
       <IconDoc size={18} />
-      Ver documento
+      {label}
     </button>
   );
 }
@@ -94,7 +94,15 @@ export function InvoiceCard({ inv, side }: { inv: Invoice; side: Role }) {
               <span className="tabular">{formatBps(inv.maxDiscountBps)}</span>
             </div>
           ) : null}
-          {doc ? <DocumentLink attachmentId={doc.id} /> : null}
+          {doc ? <DocumentLink attachmentId={doc.id} label="Ver documento" /> : null}
+          {inv.agreementAttachment ? (
+            <div className="flex flex-col">
+              <p className="text-sm text-muted">
+                Acuerdo de plazo adjunto · no verificado por Pronto
+              </p>
+              <DocumentLink attachmentId={inv.agreementAttachment.id} label="Abrir el acuerdo" />
+            </div>
+          ) : null}
         </>
       }
     />

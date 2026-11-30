@@ -31,9 +31,24 @@ export class IdentityProviderError extends Error {
 const TOKEN_RE = /^[!-~]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * A user that has both an email password and Google. Supabase merges them by address, so
+ * whoever registered that email first would share the account (and its wallet) with the
+ * Google owner. Such an identity is refused.
+ */
+function isMixed(metadata: unknown): boolean {
+  const providers = (metadata as { providers?: unknown } | null | undefined)?.providers;
+  return Array.isArray(providers) && providers.includes('email') && providers.includes('google');
+}
+
 function toIdentity(body: unknown): Identity | null {
   if (typeof body !== 'object' || body === null) return null;
-  const { id, email } = body as { id?: unknown; email?: unknown };
+  const { id, email, app_metadata } = body as {
+    id?: unknown;
+    email?: unknown;
+    app_metadata?: unknown;
+  };
+  if (isMixed(app_metadata)) return null;
   if (typeof id !== 'string' || !UUID_RE.test(id)) return null;
   if (typeof email !== 'string' || email.trim() === '') return null;
   return { userId: id, email };

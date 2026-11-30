@@ -59,7 +59,7 @@ export function makeKit(): Kit {
     a,
     uc,
     async company(n, name = `Empresa ${n} SAC`, profile = 'both') {
-      const actor: Actor = { address: wallet(n), companyId: null };
+      const actor: Actor = { address: wallet(n), companyId: null, issuedAt: a.clock.now() };
       const c = await uc.registerCompany.execute(actor, {
         ruc: ruc(n),
         legalName: name,

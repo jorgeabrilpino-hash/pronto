@@ -21,8 +21,11 @@ import type {
   TokenClaims,
 } from '../ports';
 
-/** Authenticated caller as decoded from the access token. */
-export type Actor = TokenClaims;
+/**
+ * Authenticated caller as decoded from the access token. `issuedAt` is when the session was
+ * signed; callers built inside the core omit it, and checks that need it then fail closed.
+ */
+export type Actor = TokenClaims & { issuedAt?: Date };
 
 /** Parses input with a shared zod schema; failures become VALIDATION_ERROR. */
 export function parseInput<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
@@ -171,6 +174,8 @@ export async function toInvoiceDto(
     deps.attachments.listByInvoice(invoice.id),
   ]);
   const offer = currentOffer(offers);
+  // The agreement is shown apart from the invoice documents.
+  const agreement = attachments.find((a) => a.id === invoice.agreementAttachmentId);
   return parseOutput(InvoiceSchema, {
     id: invoice.id,
     supplier: toPublicCompany(supplier),
@@ -186,7 +191,8 @@ export async function toInvoiceDto(
     status: invoice.status,
     displayStatus: displayStatus(invoice, offer, deps.clock.now()),
     rejectionReason: invoice.rejectionReason,
-    attachments: attachments.map(toAttachmentDto),
+    attachments: attachments.filter((a) => a !== agreement).map(toAttachmentDto),
+    agreementAttachment: agreement === undefined ? null : toAttachmentDto(agreement),
     offer: offer === null ? null : toOfferDto(offer),
     createdAt: invoice.createdAt.toISOString(),
   });

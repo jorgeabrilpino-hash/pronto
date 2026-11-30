@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_ASSET_CODE?: string;
   readonly VITE_SUPABASE_URL?: string;
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string;
+  /** "true" shows the Google sign-in; anything else keeps it hidden. */
+  readonly VITE_ENABLE_GOOGLE?: string;
 }
 
 interface ImportMeta {

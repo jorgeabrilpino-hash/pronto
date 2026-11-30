@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EXCHANGE_CLIENT_RATE, EXCHANGE_UNKNOWN_CLIENT_RATE, LINK_WALLET_RATE } from '../accounts';
 import { SESSION_TTL_SECONDS } from '../auth';
 import type { Actor } from '../shared';
-import { expectCode, type Kit, makeKit, wallet } from './kit';
+import { expectCode, type Kit, makeKit, START, wallet } from './kit';
 
 const TOKEN_A = 'supabase-access-token-aaaaaaaaaaaa';
 const TOKEN_B = 'supabase-access-token-bbbbbbbbbbbb';
@@ -18,7 +18,52 @@ function identityKit(): Kit {
   return kit;
 }
 
-const signedIn = (n: number): Actor => ({ address: wallet(n), companyId: null });
+/** A session signed at the kit start time, so it is fresh unless the clock moves. */
+const signedIn = (n: number): Actor => ({
+  address: wallet(n),
+  companyId: null,
+  issuedAt: START,
+});
+
+describe('LinkAccount needs a freshly signed session (S1)', () => {
+  const linkAfter = async (seconds: number) => {
+    const kit = identityKit();
+    kit.a.clock.advanceSeconds(seconds);
+    return {
+      kit,
+      run: kit.uc.linkAccount.execute(signedIn(1), { accessToken: TOKEN_A }),
+    };
+  };
+
+  it('accepts a session issued exactly 5 minutes ago', async () => {
+    const { run } = await linkAfter(300);
+    await expect(run).resolves.toEqual({ email: ANA.email, wallet: wallet(1) });
+  });
+
+  it('refuses an older session with CHALLENGE_EXPIRED, without touching the provider', async () => {
+    const { kit, run } = await linkAfter(301);
+    await expectCode(run, 'CHALLENGE_EXPIRED');
+    expect(kit.a.identity.calls).toBe(0);
+    expect(await kit.a.accountLinks.byUser(ANA.userId)).toBeNull();
+    expect(kit.a.audit.events).toEqual([]);
+  });
+
+  it('fails closed when the session does not say when it was issued', async () => {
+    const { uc, a } = identityKit();
+    await expectCode(
+      uc.linkAccount.execute({ address: wallet(1), companyId: null }, { accessToken: TOKEN_A }),
+      'CHALLENGE_EXPIRED',
+    );
+    expect(await a.accountLinks.byUser(ANA.userId)).toBeNull();
+  });
+
+  it('the issue time travels from the token through authentication', async () => {
+    const { uc, a } = identityKit();
+    const { token } = await a.tokens.issue({ address: wallet(1), companyId: null }, 3600);
+    const actor = await uc.authenticate.execute(token);
+    expect(actor.issuedAt).toEqual(START);
+  });
+});
 
 describe('ExchangeIdentity', () => {
   it('an invalid access token is IDENTITY_INVALID', async () => {
@@ -64,7 +109,7 @@ describe('ExchangeIdentity', () => {
     expect(new Date(res.expiresAt).getTime() - a.clock.now().getTime()).toBe(
       SESSION_TTL_SECONDS * 1000,
     );
-    expect(await uc.authenticate.execute(res.token)).toEqual({
+    expect(await uc.authenticate.execute(res.token)).toMatchObject({
       address: wallet(1),
       companyId: null,
     });
@@ -78,7 +123,7 @@ describe('ExchangeIdentity', () => {
     if (!res.linked) throw new Error('expected a linked account');
     expect(res.company?.id).toBe(company.id);
     expect(res.company?.wallet).toBe(company.wallet);
-    expect(await kit.uc.authenticate.execute(res.token)).toEqual({
+    expect(await kit.uc.authenticate.execute(res.token)).toMatchObject({
       address: company.wallet,
       companyId: company.id,
     });

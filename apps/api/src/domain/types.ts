@@ -44,6 +44,8 @@ export interface Invoice {
   /** ISO date, YYYY-MM-DD */
   dueDate: string;
   longerTermAgreed: boolean;
+  /** Written agreement of a term above 30 days. Stored as uploaded; never verified. */
+  agreementAttachmentId: string | null;
   maxDiscountBps: number | null;
   status: InvoiceStatus;
   rejectionReason: string | null;
