@@ -64,8 +64,9 @@ export function InvoiceCard({ inv, side }: { inv: Invoice; side: Role }) {
     <ReceiptCard
       body={
         <>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
+          {/* The status chip drops below instead of squeezing the legal name on phones. */}
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+            <div className="min-w-[12rem] flex-1">
               <Label>{side === 'supplier' ? 'Cliente' : 'Proveedor'}</Label>
               <p className="text-lg font-semibold">{other.legalName}</p>
               <p className="tabular text-sm text-muted">RUC {other.ruc}</p>
