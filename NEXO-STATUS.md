@@ -25,24 +25,24 @@
 - «¿Cuánto puedo esperar?» (datos solo en el dispositivo).
 - Más de 30 días exige el acuerdo adjunto; Pronto no lo verifica. Migración aplicada.
 - Seguridad: vínculo de cuenta con sesión de máximo 5 minutos, rechazo de identidades mezcladas, envío sin montos ambiguos. Un verificador independiente no encontró bloqueos; después se corrigió uno de sus avisos.
-- Pruebas: compartidas 11, API 309 (9 omitidas), web 363, esquema 96, Postgres 17.
+- XML en otra moneda: el importe solo se rellena si el XML está claramente en USD; si no, queda vacío y la pantalla dice que Pronto no convierte (`ed06b77`, probado con un XML inventado).
+- Pruebas: compartidas 11, API 309 (9 omitidas), web 377, compilación en verde. Esquema 96 y Postgres 17 (29 nov).
 - Comisiones leídas en Testnet: reservar 0,0514 XLM; cobrar 0,0014 XLM.
 
 ## 4. En curso
 
-- **Moneda al leer el XML** (otra sesión, edita esta misma carpeta, **sin commit**): en el último commit, una factura en soles se rellena como USDC. No dar por corregido hasta ver el commit.
+- Nada escribiendo código.
 
 ## 5. Falta (en orden)
 
-1. Terminar la corrección del XML.
-2. **Preguntar al mentor** (sección 6) antes de agregar funciones.
-3. Otra billetera: analizar y decidir. Hoy solo está activada Varial; la app solo pide dirección, red y firma de transacciones, así que habría que activar el módulo, agregar un selector, cambiar textos y probar cada operación. Otra dirección es otra cuenta.
-4. Probar la web de punta a punta: celular y escritorio, y Varial real.
-5. Subir los commits (**solo con permiso de Jorge**) y desplegar web y API (revisar el empaquetado del API en Vercel).
-6. Probar registro con correo (Jorge crea la cuenta), envío de USDC y recuperación de una oferta vencida desde la web.
-7. Borrar los datos de prueba de Supabase (con permiso).
-8. Video, texto de la entrega y envío en Stellar Apex. Congelar funciones antes.
-9. Validar en Arequipa; la clave es encontrar un **comprador**.
+1. **Preguntar al mentor** (sección 6) antes de agregar funciones.
+2. Otra billetera: analizar y decidir. Hoy solo está activada Varial; la app solo pide dirección, red y firma de transacciones, así que habría que activar el módulo, agregar un selector, cambiar textos y probar cada operación. Otra dirección es otra cuenta.
+3. Probar la web de punta a punta: celular y escritorio, y Varial real.
+4. Desplegar web y API (**solo con permiso de Jorge**; revisar el empaquetado del API en Vercel).
+5. Probar registro con correo (Jorge crea la cuenta), envío de USDC y recuperación de una oferta vencida desde la web.
+6. Borrar los datos de prueba de Supabase (con permiso).
+7. Video, texto de la entrega y envío en Stellar Apex. Congelar funciones antes.
+8. Validar en Arequipa; la clave es encontrar un **comprador**.
 
 ## 6. Decisiones abiertas
 
@@ -58,7 +58,7 @@
 - Avisos menores: dos pestañas pueden borrarse el aviso de envío sin confirmar; facturas antiguas de plazo largo sin acuerdo siguen usables.
 - No se encontró manejo para restaurar una oferta archivada en la red (almacenamiento extendido unos 45 días); falta confirmar la regla.
 - La revisión nativa de los commits del 29-30 nov quedó sin respuesta de Jorge.
-- Después de la entrega: rotar la clave secreta de Supabase y borrar copias locales de claves.
+- Después de la entrega: renovar las claves del proyecto.
 
 ## 8. Reglas
 
