@@ -14,7 +14,7 @@
 ## 2. Dónde está el código
 
 - **Carpeta de trabajo:** `.claude/worktrees/checkpoint`, rama **`checkpoint`**. La carpeta principal del repositorio tiene código viejo.
-- **GitHub:** `origin/main` está en `2050de0` (25 nov). Hay más de 25 commits locales **sin subir**.
+- **GitHub:** `origin/main` recibe la rama `checkpoint` (último push: 30 nov). Comparar con `git log origin/main..checkpoint`.
 - Monorepo pnpm: `contracts/pronto_offer` (Rust), `apps/api` (Hono, hexagonal), `apps/web` (React, Vite), `packages/shared` (zod), `supabase/`.
 - Contrato USDC de prueba: `CCEP3RMDUYCFD3GJPDTMH2OQGX3KTV4NX7VRCXLUIIU2ZZOSKL4M5BE4`.
 
