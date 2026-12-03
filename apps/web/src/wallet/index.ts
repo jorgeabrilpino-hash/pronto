@@ -47,4 +47,21 @@ export const wallet: WalletPort = {
     await (await impl()).disconnect();
   },
 };
+
+/**
+ * Watches the real wallet for a different address or a disconnection. The demo and the
+ * mock wallet never change on their own, so they are not watched.
+ */
+export function watchWallet(onChange: (address: string | null) => void): () => void {
+  if (walletKind() === 'demo' || env.useMocks) return () => undefined;
+  let stop: () => void = () => undefined;
+  let stopped = false;
+  void import('./kit').then(({ kitWallet }) => {
+    if (!stopped) stop = kitWallet.watch?.(onChange) ?? stop;
+  });
+  return () => {
+    stopped = true;
+    stop();
+  };
+}
 export { WalletError } from './types';

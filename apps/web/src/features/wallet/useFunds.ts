@@ -9,6 +9,10 @@ export function useFunds(address: string) {
     queryKey: fundsKey(address),
     queryFn: () => getFunds(address),
     enabled: address !== '',
+    // The balance is read from the network again whenever the person comes back to the
+    // tab and every 30 seconds, so it never drifts from what the wallet shows.
+    refetchOnWindowFocus: 'always',
+    refetchInterval: 30_000,
   });
 }
 

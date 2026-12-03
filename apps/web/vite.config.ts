@@ -15,6 +15,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
+    // The wallet kit pulls in CommonJS wallet packages that Node cannot import by name.
+    server: { deps: { inline: [/@creit\.tech/, /@lobstrco/] } },
     env: { VITE_API_URL: 'http://api.test', VITE_USE_MOCKS: 'false' },
   },
 });
