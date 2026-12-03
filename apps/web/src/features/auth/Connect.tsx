@@ -28,7 +28,9 @@ function Way({ hint, children }: { hint: string; children: ReactNode }) {
 /** Why the app closed the last session, when it did (passed along by the guard). */
 function endReason(state: unknown): EndReason | null {
   const notice = (state as { notice?: unknown } | null)?.notice;
-  return typeof notice === 'string' && notice in END_MESSAGES ? (notice as EndReason) : null;
+  return typeof notice === 'string' && Object.hasOwn(END_MESSAGES, notice)
+    ? (notice as EndReason)
+    : null;
 }
 
 /** Entrar: wallet, email, and the demo account at the end. */

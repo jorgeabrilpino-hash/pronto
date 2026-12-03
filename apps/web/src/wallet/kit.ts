@@ -1,9 +1,9 @@
 import { KitEventType, Networks, StellarWalletsKit } from '@creit.tech/stellar-wallets-kit';
-import { ALBEDO_ID, AlbedoModule } from '@creit.tech/stellar-wallets-kit/modules/albedo';
+import { AlbedoModule } from '@creit.tech/stellar-wallets-kit/modules/albedo';
 import { HanaModule } from '@creit.tech/stellar-wallets-kit/modules/hana';
 import { LobstrModule } from '@creit.tech/stellar-wallets-kit/modules/lobstr';
 import { RabetModule } from '@creit.tech/stellar-wallets-kit/modules/rabet';
-import { VarialModule } from '@creit.tech/stellar-wallets-kit/modules/varial';
+import { VARIAL_ID, VarialModule } from '@creit.tech/stellar-wallets-kit/modules/varial';
 import { xBullModule } from '@creit.tech/stellar-wallets-kit/modules/xbull';
 import { env } from '@/lib/env';
 import { WalletError, type WalletErrorKind, type WalletPort } from './types';
@@ -49,6 +49,16 @@ async function currentAddress(): Promise<string | null> {
   }
 }
 
+/** True while a transaction is waiting for the wallet: nothing else may talk to it then. */
+let signing = false;
+
+/**
+ * Only Varial answers "which address do you hold?" silently. The others (Albedo, xBull
+ * without its extension, and likely Rabet, Hana and LOBSTR) may open a window each time,
+ * so for them the app relies on the kit's own events and never polls.
+ */
+const SILENT_WALLETS = new Set<string>([VARIAL_ID]);
+
 /** Wallets through Stellar Wallets Kit, TESTNET only. */
 export const kitWallet: WalletPort = {
   async connect() {
@@ -66,6 +76,7 @@ export const kitWallet: WalletPort = {
   },
   async sign(xdr, address) {
     init();
+    signing = true;
     try {
       const { signedTxXdr } = await StellarWalletsKit.signTransaction(xdr, {
         networkPassphrase: env.networkPassphrase,
@@ -74,29 +85,38 @@ export const kitWallet: WalletPort = {
       return signedTxXdr;
     } catch (cause) {
       throw new WalletError(classify(cause), cause);
+    } finally {
+      signing = false;
     }
   },
   async disconnect() {
-    if (!ready) return;
+    // Also after a reload, so the kit's saved account is cleared on sign-out.
+    init();
     await StellarWalletsKit.disconnect().catch(() => undefined);
   },
   /**
    * Tells when the wallet no longer holds the signed-in address. It looks again when the
-   * tab regains focus and every 15 seconds, except for Albedo (reading it opens a popup).
+   * tab regains focus and every 15 seconds, only for wallets that answer silently.
    */
   watch(onChange) {
     // After a page reload the kit is not started yet, but a session may still be open.
     init();
+    let checking = false;
     const check = async () => {
-      if (document.visibilityState !== 'visible') return;
+      if (checking || signing || document.visibilityState !== 'visible') return;
       try {
-        if (StellarWalletsKit.selectedModule.productId === ALBEDO_ID) return;
+        if (!SILENT_WALLETS.has(StellarWalletsKit.selectedModule.productId)) return;
       } catch {
         // No wallet chosen in this load: nothing to compare with.
         return;
       }
-      const address = await currentAddress();
-      if (address !== null) onChange(address);
+      checking = true;
+      try {
+        const address = await currentAddress();
+        if (address !== null) onChange(address);
+      } finally {
+        checking = false;
+      }
     };
     const offState = StellarWalletsKit.on(KitEventType.STATE_UPDATED, (e) => {
       if (e.payload.address) onChange(e.payload.address);

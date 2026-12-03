@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { idleTooLong, markActive, useSession } from '@/api/session';
+import { idleTooLong, markActive, sessionStore, useSession } from '@/api/session';
 import { watchWallet } from '@/wallet';
 import { signOut } from './signIn';
 
@@ -26,6 +26,8 @@ export function useSessionGuard(): void {
     let ended = false;
     const end = async (reason: EndReason) => {
       if (ended) return;
+      // Already signed out by the person (or replaced): a late wallet event is not news.
+      if (sessionStore.get()?.address !== address) return;
       ended = true;
       await signOut().catch(() => undefined);
       navigate('/entrar', { replace: true, state: { notice: reason } });

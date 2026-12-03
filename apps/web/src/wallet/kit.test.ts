@@ -32,7 +32,10 @@ vi.mock('@creit.tech/stellar-wallets-kit', () => ({
     },
   },
 }));
-vi.mock('@creit.tech/stellar-wallets-kit/modules/varial', () => ({ VarialModule: class {} }));
+vi.mock('@creit.tech/stellar-wallets-kit/modules/varial', () => ({
+  VARIAL_ID: 'varial',
+  VarialModule: class {},
+}));
 vi.mock('@creit.tech/stellar-wallets-kit/modules/xbull', () => ({ xBullModule: class {} }));
 vi.mock('@creit.tech/stellar-wallets-kit/modules/albedo', () => ({
   ALBEDO_ID: 'albedo',
@@ -128,13 +131,55 @@ describe('keeping the wallet in sync', () => {
     stop?.();
   });
 
-  it('never reads Albedo in the background (it would open a popup)', async () => {
+  it.each(['albedo', 'xbull', 'rabet'])(
+    'never reads %s in the background (it may open a window)',
+    async (id) => {
+      await kitWallet.connect();
+      mocks.productId.current = id;
+      const stop = kitWallet.watch?.(() => undefined);
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(mocks.getAddress).not.toHaveBeenCalled();
+      stop?.();
+    },
+  );
+
+  it('does not talk to the wallet while a transaction waits for its signature', async () => {
     await kitWallet.connect();
-    mocks.productId.current = 'albedo';
+    let release: (v: { signedTxXdr: string }) => void = () => undefined;
+    mocks.signTransaction.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
     const stop = kitWallet.watch?.(() => undefined);
+    const pending = kitWallet.sign('xdr', 'GADDRESS');
     window.dispatchEvent(new Event('focus'));
     await new Promise((r) => setTimeout(r, 20));
     expect(mocks.getAddress).not.toHaveBeenCalled();
+    release({ signedTxXdr: 'signed' });
+    await pending;
     stop?.();
+  });
+
+  it('asks the wallet once at a time', async () => {
+    await kitWallet.connect();
+    let release: (v: { address: string }) => void = () => undefined;
+    mocks.getAddress.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const stop = kitWallet.watch?.(() => undefined);
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.getAddress).toHaveBeenCalledTimes(1);
+    release({ address: 'GADDRESS' });
+    stop?.();
+  });
+
+  it('can sign out after a reload, before anything was connected', async () => {
+    await expect(kitWallet.disconnect()).resolves.toBeUndefined();
   });
 });
