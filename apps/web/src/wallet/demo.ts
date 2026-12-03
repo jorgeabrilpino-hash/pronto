@@ -62,6 +62,7 @@ export function createDemoKeys(): DemoKeys {
 
 export function forgetDemoKeys(): void {
   memory = null;
+  setDemoSide('me');
   try {
     localStorage.removeItem(DEMO_KEYS_STORAGE);
   } catch {
@@ -83,10 +84,31 @@ export function demoSigner(keypair: Keypair): WalletPort['sign'] {
   };
 }
 
+/** Which of the two demo accounts this tab is using: the visitor's or the partner's. */
+export type DemoSide = 'me' | 'partner';
+const SIDE_KEY = 'pronto.demo.side';
+
+export function demoSide(): DemoSide {
+  try {
+    return sessionStorage.getItem(SIDE_KEY) === 'partner' ? 'partner' : 'me';
+  } catch {
+    return 'me';
+  }
+}
+
+export function setDemoSide(side: DemoSide): void {
+  try {
+    if (side === 'partner') sessionStorage.setItem(SIDE_KEY, 'partner');
+    else sessionStorage.removeItem(SIDE_KEY);
+  } catch {
+    // Storage blocked: the tab keeps using the visitor's account.
+  }
+}
+
 function mine(): Keypair {
   const keys = loadDemoKeys();
   if (!keys) throw new WalletError('missing');
-  return keys.me;
+  return keys[demoSide()];
 }
 
 export const demoWallet: WalletPort = {

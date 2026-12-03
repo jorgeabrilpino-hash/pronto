@@ -8,11 +8,9 @@ import { clearProgress } from './progress';
  * alone is not enough: test-money controls must never reach a real account.
  */
 export function activeDemoSession(session: Session | null): boolean {
-  return (
-    session !== null &&
-    walletKind() === 'demo' &&
-    loadDemoKeys()?.me.publicKey() === session.address
-  );
+  if (session === null || walletKind() !== 'demo') return false;
+  const keys = loadDemoKeys();
+  return keys?.me.publicKey() === session.address || keys?.partner.publicKey() === session.address;
 }
 
 export function enterDemo(session: Session): void {
