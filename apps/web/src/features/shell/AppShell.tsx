@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useCompany } from '@/api/session';
 import { IconClock, IconHome, IconList, IconPlus, IconUser, IconWallet } from '@/components/icons';
 import { ShellContext } from '@/components/Screen';
+import { useSessionGuard } from '@/features/auth/useSessionGuard';
 import { centralAction, profileOf, TAB_ROOTS } from './centralAction';
 
 type Icon = ComponentType<{ size?: number }>;
@@ -79,6 +80,7 @@ function BottomNav() {
 
 /** Signed-in frame: one phone column; the bottom bar only on the root tabs. */
 export function AppShell() {
+  useSessionGuard();
   const { pathname } = useLocation();
   const nav = TAB_ROOTS.includes(pathname);
   return (
