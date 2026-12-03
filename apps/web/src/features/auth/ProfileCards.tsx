@@ -2,14 +2,23 @@ import type { Profile } from '@pronto/shared';
 
 const OPTIONS: Array<{ value: Profile; title: string; text: string }> = [
   {
-    value: 'both',
-    title: 'Pago y cobro',
-    text: 'Pago a mis proveedores y también envío mis facturas para cobrar.',
+    value: 'buyer',
+    title: 'Solo pagos',
+    text: 'Compro a proveedores: recibo sus facturas, las confirmo y ofrezco pagarlas antes.',
   },
-  { value: 'buyer', title: 'Solo pago', text: 'Recibo facturas, las confirmo y las pago.' },
+  {
+    value: 'supplier',
+    title: 'Solo facturas',
+    text: 'Vendo a otras empresas: envío mis facturas y decido si cobro antes o espero.',
+  },
+  {
+    value: 'both',
+    title: 'Pagos y facturas',
+    text: 'Hago las dos cosas: pago a mis proveedores y envío mis facturas para cobrar.',
+  },
 ];
 
-/** Two kinds of account. The app adapts to this choice; it can be changed later in Perfil. */
+/** Three kinds of account. The app adapts to this choice; it can be changed later in Perfil. */
 export function ProfileCards({
   value,
   onChange,
@@ -24,11 +33,6 @@ export function ProfileCards({
   return (
     <fieldset className="flex flex-col gap-3 border-0 p-0" disabled={disabled}>
       <legend className="label mb-2 text-muted">¿Cómo usas Pronto?</legend>
-      {value === 'supplier' ? (
-        <p className="text-sm text-muted">
-          Tu cuenta solo cobra. Elige «Pago y cobro» si también vas a pagar.
-        </p>
-      ) : null}
       {OPTIONS.map((o) => {
         const on = value === o.value;
         return (
