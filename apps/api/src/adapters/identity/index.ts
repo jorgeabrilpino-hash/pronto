@@ -2,8 +2,8 @@ import type { Identity, IdentityProvider } from '../../application/ports';
 
 /**
  * Supabase Auth over its REST API with plain fetch: GET /auth/v1/user answers the user behind
- * an access token. Supabase holds the passwords and the Google sign-in; Pronto only reads who
- * the token belongs to.
+ * an access token. Supabase holds the passwords; Google sign-in is not supported. Pronto only
+ * reads who the token belongs to.
  *
  * Neither the service key nor the access token is logged or can reach an error: failures are
  * rebuilt from the status alone, because fetch and JSON errors may quote headers or bodies.
@@ -32,13 +32,17 @@ const TOKEN_RE = /^[!-~]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * A user that has both an email password and Google. Supabase merges them by address, so
- * whoever registered that email first would share the account (and its wallet) with the
- * Google owner. Such an identity is refused.
+ * Only email identities are accepted. Google is not supported, and Supabase merges identities
+ * by address, so a user that also has Google (or any other provider) could share the account
+ * and its wallet with whoever owns that other sign-in. Anything that is not email-only is refused.
  */
-function isMixed(metadata: unknown): boolean {
-  const providers = (metadata as { providers?: unknown } | null | undefined)?.providers;
-  return Array.isArray(providers) && providers.includes('email') && providers.includes('google');
+function isEmailOnly(metadata: unknown): boolean {
+  if (typeof metadata !== 'object' || metadata === null) return false;
+  const { providers, provider } = metadata as { providers?: unknown; provider?: unknown };
+  if (Array.isArray(providers)) {
+    return providers.length > 0 && providers.every((p) => p === 'email');
+  }
+  return provider === 'email';
 }
 
 function toIdentity(body: unknown): Identity | null {
@@ -48,7 +52,7 @@ function toIdentity(body: unknown): Identity | null {
     email?: unknown;
     app_metadata?: unknown;
   };
-  if (isMixed(app_metadata)) return null;
+  if (!isEmailOnly(app_metadata)) return null;
   if (typeof id !== 'string' || !UUID_RE.test(id)) return null;
   if (typeof email !== 'string' || email.trim() === '') return null;
   return { userId: id, email };

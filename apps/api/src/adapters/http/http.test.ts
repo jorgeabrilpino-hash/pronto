@@ -286,7 +286,7 @@ describe('01-02 auth', () => {
   });
 });
 
-// ---- Email and Google identities ----------------------------------------------------------
+// ---- Email identities ------------------------------------------------------------------
 
 const ACCESS_TOKEN = 'supabase-access-token-aaaaaaaaaaaa';
 const OTHER_TOKEN = 'supabase-access-token-bbbbbbbbbbbb';

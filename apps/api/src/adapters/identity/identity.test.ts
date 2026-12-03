@@ -44,7 +44,14 @@ function expectNoSecrets(printed: string) {
 
 describe('SupabaseIdentityProvider', () => {
   it('asks GET /auth/v1/user with the service key as apikey and the user token as bearer', async () => {
-    const f = fakeFetch(() => Response.json({ id: USER_ID, email: EMAIL, role: 'authenticated' }));
+    const f = fakeFetch(() =>
+      Response.json({
+        id: USER_ID,
+        email: EMAIL,
+        role: 'authenticated',
+        app_metadata: { provider: 'email', providers: ['email'] },
+      }),
+    );
     expect(await provider(f.fn, { url: `${URL_BASE}/some/path` }).verify(ACCESS_TOKEN)).toEqual({
       userId: USER_ID,
       email: EMAIL,
@@ -61,20 +68,35 @@ describe('SupabaseIdentityProvider', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it.each([[['email', 'google']], [['google', 'github', 'email']]])(
-    'rejects an identity that mixes email and Google (%j)',
-    async (providers) => {
-      const body = { id: USER_ID, email: EMAIL, app_metadata: { providers } };
-      const f = fakeFetch(() => Response.json(body));
-      expect(await provider(f.fn).verify(ACCESS_TOKEN)).toBeNull();
-    },
-  );
+  it.each([
+    ['only Google', { provider: 'google', providers: ['google'] }],
+    ['email and Google', { providers: ['email', 'google'] }],
+    ['Google, another provider and email', { providers: ['google', 'github', 'email'] }],
+    ['an unknown provider', { providers: ['github'] }],
+    ['an unknown single provider', { provider: 'github' }],
+    ['an empty providers list', { providers: [] }],
+    ['a providers value that is not a list', { providers: 'email,google' }],
+    [
+      'a providers value that is not a list, with provider google',
+      { providers: 'email', provider: 'google' },
+    ],
+    ['no provider information', {}],
+    ['no metadata at all', undefined],
+    ['metadata that is not an object', 'email'],
+  ])('refuses an identity with %s', async (_label, metadata) => {
+    const body = { id: USER_ID, email: EMAIL, app_metadata: metadata };
+    const f = fakeFetch(() => Response.json(body));
+    expect(await provider(f.fn).verify(ACCESS_TOKEN)).toBeNull();
+  });
 
   it.each([
     ['only email', { providers: ['email'] }],
-    ['only Google', { providers: ['google'] }],
-    ['no providers list', { provider: 'email' }],
-    ['a providers value that is not a list', { providers: 'email,google' }],
+    ['email listed twice', { providers: ['email', 'email'] }],
+    ['no providers list but provider email', { provider: 'email' }],
+    [
+      'a providers value that is not a list, with provider email',
+      { providers: 'x', provider: 'email' },
+    ],
   ])('accepts an identity with %s', async (_label, metadata) => {
     const body = { id: USER_ID, email: EMAIL, app_metadata: metadata };
     const f = fakeFetch(() => Response.json(body));
