@@ -2,7 +2,7 @@ import { LinkButton } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { IDENTITY_MESSAGES } from '@/identity/errors';
 
-/** Shown when this installation has no email and Google settings. */
+/** Shown when this installation has no email settings. */
 export function Unavailable({ title, from }: { title: string; from: string | null }) {
   return (
     <Screen

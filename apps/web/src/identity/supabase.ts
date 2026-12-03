@@ -79,16 +79,3 @@ export async function logIn(email: string, password: string): Promise<string> {
   if (!reply.success) throw new IdentityError('unknown');
   return reply.data.access_token;
 }
-
-const SettingsSchema = z.object({ external: z.object({ google: z.boolean() }) });
-
-export async function googleEnabled(): Promise<boolean> {
-  const reply = SettingsSchema.safeParse(await call('/settings'));
-  if (!reply.success) throw new IdentityError('unknown');
-  return reply.data.external.google;
-}
-
-export function googleAuthorizeUrl(redirectTo: string): string {
-  const query = new URLSearchParams({ provider: 'google', redirect_to: redirectTo });
-  return `${authUrl('/authorize')}?${query}`;
-}

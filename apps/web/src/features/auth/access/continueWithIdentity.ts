@@ -5,7 +5,7 @@ import { setWalletKind } from '@/wallet';
 import { nextRoute } from '../signIn';
 
 /**
- * Trades a signed-in email or Google identity for a Pronto session and says where to go.
+ * Trades a signed-in email identity for a Pronto session and says where to go.
  * Without a joined wallet there is no session yet: the identity waits for the wallet.
  */
 export async function continueWithIdentity(

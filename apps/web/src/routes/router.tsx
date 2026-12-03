@@ -1,12 +1,7 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { DemoPage } from '@/demo/DemoPage';
 import { ActivityPage } from '@/features/activity/ActivityPage';
-import {
-  GoogleReturnPage,
-  LinkWalletPage,
-  LoginPage,
-  RegisterEmailPage,
-} from '@/features/auth/access';
+import { LinkWalletPage, LoginPage, RegisterEmailPage } from '@/features/auth/access';
 import { Connect } from '@/features/auth/Connect';
 import { Register } from '@/features/auth/Register';
 import { RequireAuth } from '@/features/auth/RequireAuth';
@@ -36,7 +31,6 @@ export const routeTable: RouteObject[] = [
   { path: '/registrarme', element: <RegisterEmailPage /> },
   { path: '/iniciar-sesion', element: <LoginPage /> },
   { path: '/conectar-billetera', element: <LinkWalletPage /> },
-  { path: '/acceso/google', element: <GoogleReturnPage /> },
   { path: '/demo', element: <DemoPage /> },
   { path: '/como-funciona', element: <HowItWorks /> },
   { path: '/e/:code', element: <CompanyPage /> },

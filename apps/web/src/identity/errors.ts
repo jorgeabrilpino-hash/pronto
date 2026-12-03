@@ -10,8 +10,6 @@ export type IdentityErrorKind =
   | 'confirm_email'
   | 'signup_disabled'
   | 'unavailable'
-  | 'google_off'
-  | 'google_failed'
   | 'unknown';
 
 /** The only copy a person sees for email and Google problems: server text is never shown. */
@@ -40,14 +38,6 @@ export const IDENTITY_MESSAGES = {
     action: 'Reintentar',
   },
   unavailable: { message: 'No disponible en esta instalación.', action: 'Volver' },
-  google_off: {
-    message: 'Google todavía no está activado. Entra con tu billetera o tu correo.',
-    action: 'Volver',
-  },
-  google_failed: {
-    message: 'No pudimos completar el acceso con Google.',
-    action: 'Volver a Entrar',
-  },
   unknown: {
     message: 'No pudimos completar el acceso. Vuelve a intentar.',
     action: 'Reintentar',

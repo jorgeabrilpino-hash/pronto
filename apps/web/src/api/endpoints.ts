@@ -48,7 +48,7 @@ export const api = {
       schema: VerifyResponseSchema,
       auth: false,
     }),
-  /** Trades an email or Google identity for a Pronto session, if a wallet is joined to it. */
+  /** Trades an email identity for a Pronto session, if a wallet is joined to it. */
   authExchange: (accessToken: string) =>
     request('/auth/exchange', {
       method: 'POST',

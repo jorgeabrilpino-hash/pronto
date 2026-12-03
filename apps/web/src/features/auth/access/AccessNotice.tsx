@@ -9,7 +9,7 @@ interface Props {
   actionLabel?: string | undefined;
 }
 
-/** The app's error notice, which also speaks for email and Google problems. */
+/** The app's error notice, which also speaks for email problems. */
 export function AccessNotice({ error, onAction, actionLabel }: Props) {
   if (!(error instanceof IdentityError)) {
     return (

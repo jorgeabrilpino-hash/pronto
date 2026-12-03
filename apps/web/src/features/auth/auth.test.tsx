@@ -6,22 +6,22 @@ import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '@/api/session';
-import { browser } from '@/identity/google';
 import { pendingIdentity } from '@/identity/pending';
 import { NEW_ADDRESS, SUPPLIER_ADDRESS } from '@/mocks/addresses';
 import { resetMockIdentities } from '@/mocks/handlers';
 import { resetMockApi, server } from '@/mocks/server';
 import { mockWallet, selectMockAccount } from '@/wallet/mock';
-import { GoogleReturnPage, LinkWalletPage, LoginPage, RegisterEmailPage } from './access';
+import { LinkWalletPage, LoginPage, RegisterEmailPage } from './access';
 import { safeReturnPath } from './access/returnPath';
 import { Connect } from './Connect';
 import { Register } from './Register';
 import { RequireAuth } from './RequireAuth';
 import { signOut } from './signIn';
+import { END_MESSAGES } from './useSessionGuard';
 import { Welcome } from './Welcome';
 
 const mocks = vi.hoisted(() => ({
-  config: { url: '', key: '', google: true },
+  config: { url: '', key: '' },
   setWalletKind: vi.fn(),
   disconnect: vi.fn(async () => undefined),
 }));
@@ -50,9 +50,6 @@ vi.mock('@/lib/env', async (importOriginal) => {
       get supabasePublishableKey() {
         return mocks.config.key;
       },
-      get enableGoogle() {
-        return mocks.config.google;
-      },
     },
   };
 });
@@ -70,7 +67,6 @@ beforeEach(() => {
   resetMockIdentities();
   mocks.config.url = SUPABASE;
   mocks.config.key = 'test-publishable-key';
-  mocks.config.google = true;
   mocks.setWalletKind.mockClear();
   mocks.disconnect.mockClear();
   selectMockAccount(SUPPLIER_ADDRESS);
@@ -94,7 +90,6 @@ const routes = [
   { path: '/registrarme', element: <RegisterEmailPage /> },
   { path: '/iniciar-sesion', element: <LoginPage /> },
   { path: '/conectar-billetera', element: <LinkWalletPage /> },
-  { path: '/acceso/google', element: <GoogleReturnPage /> },
   { path: '/demo', element: <p>demo</p> },
   {
     element: <RequireAuth />,
@@ -133,9 +128,6 @@ function storedText(): string {
 
 const supabaseToken = (path: 'signup' | 'token') =>
   http.post(`${SUPABASE}/auth/v1/${path}`, () => HttpResponse.json({ access_token: TOKEN }));
-
-const googleSettings = (google: boolean) =>
-  http.get(`${SUPABASE}/auth/v1/settings`, () => HttpResponse.json({ external: { google } }));
 
 const apiError = (path: string, code: string, status: number) =>
   http.post(
@@ -193,10 +185,12 @@ describe('sign in with the wallet', () => {
     await userEvent.type(screen.getByLabelText('RUC'), '20100070970');
     await userEvent.type(screen.getByLabelText('Razón social'), 'Taller Norte SAC');
     await userEvent.type(screen.getByLabelText('Rubro'), 'Metalmecánica');
-    // Two kinds of account only: pay, or pay and get paid. Nobody is "seller only".
-    expect(screen.getAllByRole('radio')).toHaveLength(2);
-    expect(screen.getByRole('radio', { name: /Solo pago/ })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('radio', { name: /Pago y cobro/ }));
+    // Three kinds of account, named by what they do: only pay, only invoice, or both.
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: /Solo pagos/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Solo facturas/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Pagos y facturas/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /Pagos y facturas/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Registrar empresa' }));
 
     expect(await screen.findByText(/^PR-[2-9A-Z]{6}$/)).toBeInTheDocument();
@@ -509,130 +503,41 @@ describe('a join that fails', () => {
   });
 });
 
-describe('Google', () => {
-  it('says it is not activated yet instead of leaving the app', async () => {
-    server.use(googleSettings(false));
-    const redirect = vi.spyOn(browser, 'redirect').mockImplementation(() => undefined);
-    const router = renderAt('/entrar');
-    await userEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Google todavía no está activado');
-    expect(redirect).not.toHaveBeenCalled();
-    expect(router.state.location.pathname).toBe('/entrar');
-  });
-
-  it('round trip: leaves, returns, cleans the address bar and reaches the destination', async () => {
-    server.use(googleSettings(true), linkedExchange(SUPPLIER_ADDRESS, companyFixture()));
-    const redirect = vi.spyOn(browser, 'redirect').mockImplementation(() => undefined);
-    renderAt({ pathname: '/entrar', state: { from: '/facturas?estado=sent' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }));
-    await waitFor(() => expect(redirect).toHaveBeenCalled());
-
-    window.history.replaceState(null, '', `/acceso/google#access_token=${TOKEN}&token_type=bearer`);
-    // StrictMode runs effects twice: the token must still be used exactly once.
-    const router = renderAt('/acceso/google', { strict: true });
-    await at(router, '/facturas?estado=sent');
-    expect(window.location.hash).toBe('');
-    expect(sessionStore.get()?.address).toBe(SUPPLIER_ADDRESS);
-    expect(storedText()).not.toContain(TOKEN);
-  });
-
-  it('an unlinked Google identity goes on to join a wallet', async () => {
-    server.use(googleSettings(true));
-    vi.spyOn(browser, 'redirect').mockImplementation(() => undefined);
-    const { startGoogle } = await import('@/identity/google');
-    await startGoogle(null);
-    window.history.replaceState(null, '', `/acceso/google#access_token=${TOKEN}`);
-    const router = renderAt('/acceso/google');
-    await at(router, '/conectar-billetera');
-    expect(window.location.hash).toBe('');
-    expect(pendingIdentity.load()?.accessToken).toBe(TOKEN);
-  });
-
-  it('retries the exchange after a failure, with the fragment already gone', async () => {
-    server.use(googleSettings(true), apiError('/auth/exchange', 'INTERNAL', 500));
-    vi.spyOn(browser, 'redirect').mockImplementation(() => undefined);
-    const { startGoogle } = await import('@/identity/google');
-    await startGoogle(null);
-    window.history.replaceState(null, '', `/acceso/google#access_token=${TOKEN}`);
-    const router = renderAt('/acceso/google');
-    await screen.findByRole('alert');
-    expect(window.location.hash).toBe('');
-    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    await at(router, '/conectar-billetera');
-  });
-
-  it('ignores a token from a link this tab never asked for', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch');
-    window.history.replaceState(null, '', `/acceso/google#access_token=${TOKEN}`);
-    const router = renderAt('/acceso/google');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No pudimos completar el acceso con Google',
-    );
-    expect(window.location.hash).toBe('');
-    expect(spy).not.toHaveBeenCalled();
-    expect(pendingIdentity.load()).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Volver a Entrar' }));
-    await at(router, '/entrar');
-  });
-});
-
-describe('Google switched off in this build (S2)', () => {
-  beforeEach(() => {
-    mocks.config.google = false;
-  });
-
-  it('offers no Google button and keeps the other ways in', () => {
-    renderAt('/entrar');
-    expect(screen.queryByRole('button', { name: /Google/ })).toBeNull();
-    expect(screen.getByRole('main').textContent).not.toMatch(/Google/);
-    expect(screen.getByRole('button', { name: WALLET_BUTTON })).toBeEnabled();
-    expect(screen.getByRole('link', { name: 'Registrarme con correo' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toBeInTheDocument();
-  });
-
-  it('the return page drops the fragment and query and goes to Entrar without the token', async () => {
-    // Even an attempt started by this tab is not honoured.
-    server.use(googleSettings(true));
-    vi.spyOn(browser, 'redirect').mockImplementation(() => undefined);
-    const { startGoogle } = await import('@/identity/google');
-    await startGoogle(null);
-    window.history.replaceState(
-      null,
-      '',
-      `/acceso/google?state=abc#access_token=${TOKEN}&token_type=bearer`,
-    );
-    const spy = vi.spyOn(globalThis, 'fetch');
-    const router = renderAt('/acceso/google', { strict: true });
-    await at(router, '/entrar');
-    expect(window.location.pathname).toBe('/acceso/google');
-    expect(window.location.search).toBe('');
-    expect(window.location.hash).toBe('');
-    expect(spy).not.toHaveBeenCalled();
-    expect(pendingIdentity.load()).toBeNull();
-    expect(sessionStore.get()).toBeNull();
-    expect(storedText()).not.toContain(TOKEN);
-  });
-});
-
-describe('an installation without email or Google settings', () => {
+describe('an installation without email settings', () => {
   beforeEach(() => {
     mocks.config.url = '';
     mocks.config.key = '';
   });
 
-  it('says so on Entrar and keeps the wallet working', () => {
+  it('offers no email way on Entrar and keeps the wallet working', () => {
     renderAt('/entrar');
-    expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Registrarme con correo' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeDisabled();
-    expect(screen.getAllByText('No disponible en esta instalación.')).toHaveLength(3);
+    expect(screen.queryByText('Registrarme con correo')).toBeNull();
+    expect(screen.queryByText('Iniciar sesión')).toBeNull();
     expect(screen.getByRole('button', { name: WALLET_BUTTON })).toBeEnabled();
+    expect(screen.getByRole('link', { name: /cuenta demo/ })).toBeInTheDocument();
   });
 
   it.each(['/registrarme', '/iniciar-sesion'])('shows no form at %s', (path) => {
     renderAt(path);
     expect(screen.getByRole('main')).toHaveTextContent('No disponible en esta instalación');
     expect(screen.queryByLabelText('Contraseña')).toBeNull();
+  });
+});
+
+describe('why the last session ended', () => {
+  it.each(Object.entries(END_MESSAGES))('Entrar says the sentence for "%s"', (notice, sentence) => {
+    renderAt({ pathname: '/entrar', state: { notice } });
+    expect(screen.getByRole('status')).toHaveTextContent(sentence);
+  });
+
+  it('says nothing for an unknown notice or none at all', () => {
+    renderAt({ pathname: '/entrar', state: { notice: 'something_else' } });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('says nothing when the state carries no notice', () => {
+    renderAt('/entrar');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });
 

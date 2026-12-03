@@ -15,11 +15,7 @@ export const env = {
   contractId: import.meta.env.VITE_PRONTO_CONTRACT_ID ?? '',
   usdcSacId: import.meta.env.VITE_USDC_SAC_ID ?? '',
   assetCode: import.meta.env.VITE_ASSET_CODE ?? 'USDC',
-  /** Email and Google sign-in (Supabase Auth). Public values; empty means not available. */
+  /** Email sign-in (Supabase Auth). Public values; empty means not available. */
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL ?? '',
   supabasePublishableKey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '',
-  /** Google sign-in is not finished: hidden unless this build enables it explicitly. */
-  get enableGoogle(): boolean {
-    return import.meta.env.VITE_ENABLE_GOOGLE === 'true';
-  },
 } as const;

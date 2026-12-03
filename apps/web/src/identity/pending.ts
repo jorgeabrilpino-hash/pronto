@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * A signed-in email or Google identity that still has no wallet. It is kept in
+ * A signed-in email identity that still has no wallet. It is kept in
  * sessionStorage only until the wallet is joined (or the person gives up).
  */
 const PendingIdentitySchema = z.object({

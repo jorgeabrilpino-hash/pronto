@@ -9,7 +9,6 @@ import { Welcome } from '../Welcome';
 const mocks = vi.hoisted(() => ({
   setWalletKind: vi.fn(),
   signIn: vi.fn(),
-  google: false,
 }));
 
 vi.mock('@/wallet', () => ({ setWalletKind: mocks.setWalletKind }));
@@ -24,9 +23,6 @@ vi.mock('@/lib/env', async (importOriginal) => {
       ...original.env,
       supabaseUrl: 'http://supabase.test',
       supabasePublishableKey: 'test-publishable-key',
-      get enableGoogle() {
-        return mocks.google;
-      },
     },
   };
 });
@@ -59,7 +55,6 @@ const walletPath = () => screen.getByRole('region', { name: 'Con tu billetera' }
 const walletButton = () => screen.getByRole('button', { name: 'Continuar con mi billetera' });
 
 beforeEach(() => {
-  mocks.google = false;
   mocks.setWalletKind.mockReset();
   mocks.signIn.mockReset().mockResolvedValue({ company: { code: 'PR-AAAAAA' } });
   stubReducedMotion(false);
@@ -93,8 +88,7 @@ describe('sign-in choices', () => {
       (el) => !el.closest('details'),
     );
 
-  it('offers four long buttons while Google is switched off', () => {
-    mocks.google = false;
+  it('offers four long buttons, in order, ending with the demo account', () => {
     renderAt('/entrar');
     expect(ways().map((el) => el.textContent)).toEqual([
       'Continuar con mi billetera',
@@ -102,18 +96,7 @@ describe('sign-in choices', () => {
       'Iniciar sesión',
       'Probar la cuenta demo',
     ]);
-  });
-
-  it('with Google enabled offers five, in order, ending with the demo account', () => {
-    mocks.google = true;
-    renderAt('/entrar');
-    expect(ways().map((el) => el.textContent)).toEqual([
-      'Continuar con mi billetera',
-      'Continuar con Google',
-      'Registrarme con correo',
-      'Iniciar sesión',
-      'Probar la cuenta demo',
-    ]);
+    expect(screen.getByRole('main').textContent).not.toMatch(/Google/);
     for (const way of ways()) expect(way.className).toContain('w-full');
     expect(screen.getByRole('link', { name: 'Registrarme con correo' })).toHaveAttribute(
       'href',
