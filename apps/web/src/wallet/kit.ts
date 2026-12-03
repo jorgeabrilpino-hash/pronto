@@ -85,10 +85,16 @@ export const kitWallet: WalletPort = {
    * tab regains focus and every 15 seconds, except for Albedo (reading it opens a popup).
    */
   watch(onChange) {
-    if (!ready) return () => undefined;
+    // After a page reload the kit is not started yet, but a session may still be open.
+    init();
     const check = async () => {
       if (document.visibilityState !== 'visible') return;
-      if (StellarWalletsKit.selectedModule.productId === ALBEDO_ID) return;
+      try {
+        if (StellarWalletsKit.selectedModule.productId === ALBEDO_ID) return;
+      } catch {
+        // No wallet chosen in this load: nothing to compare with.
+        return;
+      }
       const address = await currentAddress();
       if (address !== null) onChange(address);
     };

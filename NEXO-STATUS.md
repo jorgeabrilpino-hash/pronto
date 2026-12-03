@@ -26,7 +26,8 @@
 - Más de 30 días exige el acuerdo adjunto; Pronto no lo verifica. Migración aplicada.
 - Seguridad: vínculo de cuenta con sesión de máximo 5 minutos, rechazo de identidades mezcladas, envío sin montos ambiguos. Un verificador independiente no encontró bloqueos; después se corrigió uno de sus avisos.
 - XML en otra moneda: el importe solo se rellena si el XML está claramente en USD; si no, queda vacío y la pantalla dice que Pronto no convierte (`ed06b77`, probado con un XML inventado).
-- Pruebas: compartidas 11, API 309 (9 omitidas), web 377, compilación en verde. Esquema 96 y Postgres 17 (29 nov).
+- 3 dic: entrada con **seis billeteras** (selector de la librería: Varial, xBull, Albedo, LOBSTR, Rabet, Hana; solo se vio el selector, ninguna firma real fuera de la demo); la sesión se cierra a los 15 min sin uso y si la billetera cambia de cuenta o se desconecta; los saldos se releen al volver a la pestaña; **Google quitado** (la API solo acepta identidades de correo); registro con tres tipos de cuenta (solo pagos, solo facturas, ambas); la demo permite verse como las dos empresas; aviso «Datos simulados» cuando corre con datos inventados. El «$500» que se veía venía del servidor simulado, no de la billetera.
+- Pruebas (3 dic): compartidas 11, API 318 (9 omitidas), web 377, compilación en verde. Esquema 96 y Postgres 17 (29 nov).
 - Comisiones leídas en Testnet: reservar 0,0514 XLM; cobrar 0,0014 XLM.
 
 ## 4. En curso
@@ -36,7 +37,7 @@
 ## 5. Falta (en orden)
 
 1. **Preguntar al mentor** (sección 6) antes de agregar funciones.
-2. Otra billetera: analizar y decidir. Hoy solo está activada Varial; la app solo pide dirección, red y firma de transacciones, así que habría que activar el módulo, agregar un selector, cambiar textos y probar cada operación. Otra dirección es otra cuenta.
+2. Probar firmas reales con Varial (y Albedo, que no necesita instalar). Otra dirección sigue siendo otra cuenta. Sin esa prueba no afirmar que las seis funcionan.
 3. Probar la web de punta a punta: celular y escritorio, y Varial real.
 4. Desplegar web y API (**solo con permiso de Jorge**; revisar el empaquetado del API en Vercel).
 5. Probar registro con correo (Jorge crea la cuenta), envío de USDC y recuperación de una oferta vencida desde la web.
@@ -53,7 +54,8 @@
 
 ## 7. Límites y riesgos conocidos
 
-- Solo Varial; WalletConnect (celular) sin configurar. Google oculto y sin configurar; ocultarlo es solo de la web, el API sí acepta una identidad solo de Google.
+- WalletConnect (celular) sin configurar. Las seis billeteras del selector solo se verificaron hasta que abre la lista; el CSP de `apps/web/vercel.json` puede necesitar sus sitios. Para ver la web con datos reales en local, la web debe correr en el puerto 5173 (la API solo admite ese origen en desarrollo).
+- Con la web local sin las variables de correo, «Registrarme con correo» y «Iniciar sesión» no se muestran.
 - Pronto no verifica facturas con SUNAT ni acuerdos. La Ley 31362 (art. 7) pide pago por el sistema financiero: USDC probablemente no lo cumple.
 - Avisos menores: dos pestañas pueden borrarse el aviso de envío sin confirmar; facturas antiguas de plazo largo sin acuerdo siguen usables.
 - No se encontró manejo para restaurar una oferta archivada en la red (almacenamiento extendido unos 45 días); falta confirmar la regla.
