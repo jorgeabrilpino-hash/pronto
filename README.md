@@ -89,6 +89,16 @@ stellar contract build     # requiere Stellar CLI y el target wasm32v1-none
 stellar contract deploy --wasm <ruta-del-wasm> --source <identidad> --network testnet -- --token <ID_DEL_SAC>
 ```
 
+### Probarlo con tu propia billetera
+
+1. Instala una billetera Stellar (por ejemplo Varial) y cámbiala a **Testnet**.
+2. En la pantalla de entrada toca «Continuar con mi billetera», elige la billetera y aprueba la firma del reto. Firmar no mueve dinero.
+3. Registra tu empresa. Una cuenta nueva empieza vacía: sin facturas ni movimientos.
+4. Fondos de prueba: XLM con [Friendbot](https://friendbot.stellar.org) (la app lo pide sola al activar USDC) y USDC de prueba con el [faucet de Circle](https://faucet.circle.com) en Stellar Testnet, usando la dirección que muestra «Depositar» en Cartera.
+5. Toca «Activar USDC» y aprueba la transacción en tu billetera. Ya puedes recibir, y enviar con «Enviar USDC».
+
+Para ver un ciclo completo sin una segunda billetera, usa la **cuenta demo**: trae dos empresas de prueba y facturas de ejemplo.
+
 ## Evidencia en Testnet
 
 | Instancia | Contrato |
@@ -101,6 +111,16 @@ Verificado en el navegador el 29 de noviembre de 2026, con la API y la base real
 - La demo se preparó sola: cuentas de prueba, empresas, facturas y una oferta reservada en la red.
 - Al cobrar una oferta de 29,55 USDC, el saldo pasó de 200,00 a 229,55 USDC.
 - Se envió una factura a más de 30 días con el acuerdo adjunto y quedó marcada como no verificada.
+
+Verificado de nuevo el 3 de diciembre de 2026 (hora de Lima), con la API local y la red real. El script de punta a punta (`apps/api/scripts/e2e-testnet.mjs`) terminó con «ALL STEPS PASSED»: la factura se confirmó, el comprador reservó, el proveedor cobró en la misma transacción y un segundo cobro lo rechazó el contrato. Las fechas del explorador están en UTC, por eso marcan el 4 de diciembre.
+
+| Qué | Transacción |
+|---|---|
+| Reserva del comprador | [`de2f20bf…bc5d0b12`](https://stellar.expert/explorer/testnet/tx/de2f20bf4722a5e71266f7964d461142ee29c380d56cd7c923b68299bc5d0b12) |
+| Cobro del proveedor, en la misma operación | [`0ed7b230…f4beaf9e`](https://stellar.expert/explorer/testnet/tx/0ed7b230d736b86f9b6af9d4ba941aab42d166e7ee53f3e55496c441f4beaf9e) |
+| Cobro hecho desde la pantalla de la demo (29,55 USDC) | [`e40f50da…9cdd0277`](https://stellar.expert/explorer/testnet/tx/e40f50da90ef1a2eed19bad8ddead0ddf348d4a81b583b51616027c29cdd0277) |
+
+La recuperación de una oferta vencida está cubierta por las pruebas del contrato, pero no se ejecutó en la red porque exige esperar el vencimiento.
 
 Los activos son de prueba y **no son soles convertibles**.
 
