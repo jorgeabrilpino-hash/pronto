@@ -27,7 +27,8 @@
 - Seguridad: vínculo de cuenta con sesión de máximo 5 minutos, rechazo de identidades mezcladas, envío sin montos ambiguos. Un verificador independiente no encontró bloqueos; después se corrigió uno de sus avisos.
 - XML en otra moneda: el importe solo se rellena si el XML está claramente en USD; si no, queda vacío y la pantalla dice que Pronto no convierte (`ed06b77`, probado con un XML inventado).
 - 3 dic: entrada con **seis billeteras** (selector de la librería: Varial, xBull, Albedo, LOBSTR, Rabet, Hana; solo se vio el selector, ninguna firma real fuera de la demo); la sesión se cierra a los 15 min sin uso y si la billetera cambia de cuenta o se desconecta; los saldos se releen al volver a la pestaña; **Google quitado** (la API solo acepta identidades de correo); registro con tres tipos de cuenta (solo pagos, solo facturas, ambas); la demo permite verse como las dos empresas; aviso «Datos simulados» cuando corre con datos inventados. El «$500» que se veía venía del servidor simulado, no de la billetera.
-- Pruebas (3 dic): compartidas 11, API 318 (9 omitidas), web 377, compilación en verde. Esquema 96 y Postgres 17 (29 nov).
+- 3 dic noche, en la red real: el script de punta a punta pasó completo, el cobro desde la pantalla de la demo se confirmó y se recorrieron las pantallas sin errores. Lo único sin probar es la firma real con Varial (entrar, activar USDC, enviar). El plan de entrega, el pitch de 3 minutos y el guion del video están en `odd/ENTREGA_APEX_PITCH_Y_VIDEO.md` (fuera de Git). Reglas de entrega leídas en las bases: cierre el 4 dic 11:59 p. m. (Lima); la app desplegada es «si aplica».
+- Pruebas (3 dic): compartidas 11, API 318 (9 omitidas), web 384, compilación en verde. Esquema 96 y Postgres 17 (29 nov).
 - Comisiones leídas en Testnet: reservar 0,0514 XLM; cobrar 0,0014 XLM.
 
 ## 4. En curso
