@@ -9,4 +9,5 @@ contracts/*/test_snapshots/
 dist/
 coverage/
 .vercel/
+apps/api/api/index.mjs
 *.tsbuildinfo

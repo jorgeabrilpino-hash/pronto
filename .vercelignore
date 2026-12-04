@@ -1,0 +1,16 @@
+node_modules
+target
+.stellar
+.secrets
+.env
+.env.*
+!.env.example
+coverage
+dist
+.vercel
+.atl
+.impeccable
+odd
+docs
+contracts
+apps/api/api/index.ts
