@@ -2,6 +2,12 @@
 
 > Buildathon Stellar Codember Perú 2026. **Prototipo en Stellar Testnet.** Usa activos de prueba sin valor: no mueve dinero real.
 
+**Enlaces**
+
+- **App desplegada (Testnet):** <https://pronto-web-delta.vercel.app>. Para probar sin billetera usa «Probar la cuenta demo».
+- **API:** <https://pronto-api-five.vercel.app/v1/health>
+- **Contrato (Testnet, USDC de prueba):** [`CCEP3RMD…5BE4`](https://stellar.expert/explorer/testnet/contract/CCEP3RMDUYCFD3GJPDTMH2OQGX3KTV4NX7VRCXLUIIU2ZZOSKL4M5BE4)
+
 ## Problema
 
 Una pequeña imprenta entrega un pedido y su cliente aprueba la factura, pero el pago está programado para después. Mientras tanto, la imprenta tiene que pagar planilla, insumos y alquiler. La Ley 31362 fija en 30 días calendario el plazo de pago de las facturas de las MYPE, con una excepción para acuerdos escritos y formalizados. En la práctica, el proveedor no tiene una forma simple y transparente de aceptar «cobrar antes con un descuento».
@@ -80,6 +86,8 @@ pnpm --filter ./apps/api dev    # API; requiere tu propio proyecto de Supabase
 - **Base de datos:** `pnpm db:migrate` aplica las migraciones.
 
 No se publica ningún secreto en el repositorio.
+
+**Despliegue en Vercel** (dos proyectos, raíz `apps/api` y `apps/web`): el API se empaqueta en un solo archivo porque Node ESM no resuelve los imports sin extensión de las fuentes. Antes de cada `vercel deploy` del API, ejecuta `pnpm --filter @pronto/api build:vercel`; genera `apps/api/api/index.mjs`, que no se versiona. En el API, `ALLOWED_ORIGINS` debe llevar el origen del web; en el web, el CSP de `apps/web/vercel.json` debe permitir la dirección del API en `connect-src`.
 
 Contrato:
 
