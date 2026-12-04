@@ -19,6 +19,12 @@ Si la oferta vence sin aceptarse, el comprador puede recuperar su reserva.
 
 No es factoring: no hay inversionistas ni se promete rendimiento. El adelanto sale de la tesorería del propio comprador.
 
+### Pronto y el factoring
+
+El factoring ya existe en Perú: empresas registradas como Fimaki, Prestamype o Finsmart compran facturas con dinero de terceros. Pronto no las reemplaza ni afirma ser más barato. Es una alternativa distinta: la ofrece **el propio cliente**, con su caja, sobre una factura que él ya confirmó, y el dinero queda reservado antes de que el proveedor decida.
+
+Pronto solo interviene antes del vencimiento. Qué pasa si el cliente no paga queda fuera del alcance de esta entrega (ver «Hoja de ruta»). Que el proveedor decida esperar y cobre después es una decisión de diseño: Pronto no registra ese pago.
+
 ### Qué hace Stellar aquí
 
 La reserva y el cobro son verificables por ambas partes. El proveedor no depende de una promesa: el neto ya está reservado cuando decide, y la transferencia y la aceptación ocurren juntas o no ocurren.
@@ -26,19 +32,19 @@ La reserva y el cobro son verificables por ambas partes. El proveedor no depende
 ## Qué incluye el prototipo
 
 - Presentación inicial para deslizar, que explica el problema y la propuesta.
-- **Demo de un toque**, sin pedir datos: crea cuentas de prueba, facturas de ejemplo y una oferta en Testnet. Tarda alrededor de un minuto.
+- **Demo de un toque**, sin pedir datos: crea dos cuentas de prueba, facturas de ejemplo y una oferta en Testnet. Tarda alrededor de un minuto. Desde Perfil se puede ver la demo como la otra empresa, para recorrer los dos lados de una oferta.
 - Facturas con documento adjunto, confirmación o rechazo del cliente, oferta, cobro y comprobante.
 - Cartera con saldo, depósito (recibir) y envío de USDC de prueba.
-- Perfiles «Pago y cobro» y «Solo pago», y la lista «Mis socios».
+- Tres tipos de cuenta al registrarse (solo pagos, solo facturas, o ambas) y la lista «Mis socios».
 - **«¿Cuánto puedo esperar?»:** proyección a 120 días con los datos que escribe el proveedor (efectivo, reserva, ingresos y gastos), con un segundo escenario de ingresos 30 % menores. Los datos quedan solo en el dispositivo. No predice si el cliente pagará.
 - **Plazos de más de 30 días:** se exige adjuntar el acuerdo escrito y marcar la declaración. Pronto guarda el archivo y lo muestra a ambas partes, pero **no lo verifica ni confirma que cumpla la ley**.
 
 ## Seguridad
 
 - Mover dinero siempre requiere la firma de la billetera.
-- Se inicia sesión firmando un reto con la billetera; la sesión dura una hora.
+- Se inicia sesión firmando un reto con la billetera; la sesión dura una hora como máximo y se cierra sola tras 15 minutos sin uso o si la billetera cambia de cuenta o se desconecta. El cierre es del lado del navegador: no hay revocación en el servidor.
 - Vincular un correo a una billetera exige una sesión firmada en los últimos 5 minutos.
-- Se rechazan las identidades que mezclan correo y Google. El botón de Google está oculto salvo que `VITE_ENABLE_GOOGLE=true`; el proveedor de Google todavía no está configurado.
+- No hay acceso con Google. La API solo acepta identidades de correo.
 - En el envío de USDC se rechazan montos ambiguos como `1,000` y, si no se puede confirmar un envío, el aviso permanece aunque se recargue la página.
 - La base de datos tiene RLS activado y sin acceso público; los adjuntos van a un almacenamiento privado.
 - El identificador de oferta es aleatorio. Razón social, RUC y documentos no se escriben en la red.
@@ -54,7 +60,7 @@ Monorepo pnpm en TypeScript, más el contrato en Rust.
 |---|---|---|
 | Contrato | `contracts/pronto_offer` | Soroban: `create_offer`, `accept`, `reclaim`, `get_offer`, `token`. Un activo por despliegue. |
 | API | `apps/api` | Arquitectura hexagonal con Hono y OpenAPI. Lee el estado de la red antes de actualizar la base. |
-| Web | `apps/web` | React y Vite, pensada para el teléfono. Stellar Wallets Kit (Varial) o cuenta demo. |
+| Web | `apps/web` | React y Vite, pensada para el teléfono. Stellar Wallets Kit con selector de billeteras (Varial, xBull, Albedo, LOBSTR, Rabet y Hana) o cuenta demo. La firma real solo se probó con la cuenta demo: falta probarla con cada billetera. |
 | Datos | `supabase/` | Postgres, migraciones y pruebas del esquema. |
 | Tipos compartidos | `packages/shared` | Tipos y validaciones que usan la API y la web. |
 
@@ -70,7 +76,7 @@ pnpm --filter ./apps/api dev    # API; requiere tu propio proyecto de Supabase
 ```
 
 - **API:** lee `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET` y los datos del contrato desde variables de entorno.
-- **Web contra la API real:** `VITE_USE_MOCKS=false`, `VITE_API_URL`, `VITE_PRONTO_CONTRACT_ID` y `VITE_USDC_SAC_ID`. Para el registro con correo, `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. `VITE_ENABLE_GOOGLE` es opcional y está desactivado por defecto.
+- **Web contra la API real:** `VITE_USE_MOCKS=false`, `VITE_API_URL`, `VITE_PRONTO_CONTRACT_ID` y `VITE_USDC_SAC_ID`. Para el registro con correo, `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`; sin ellas, la pantalla de entrada no ofrece el correo. En desarrollo la API solo admite el origen del puerto 5173.
 - **Base de datos:** `pnpm db:migrate` aplica las migraciones.
 
 No se publica ningún secreto en el repositorio.
@@ -107,15 +113,28 @@ Pendiente:
 - Despliegue público de la web y la API.
 - Probar de punta a punta el registro con correo y la billetera Varial real.
 - Probar en la red el envío de USDC y, desde la web, la recuperación de una oferta vencida (la regla está cubierta por las pruebas del contrato).
-- Configurar y probar el acceso con Google.
 - Instalación como aplicación (PWA).
 - Validación con empresas y video de demostración.
 
-## Alcance y límites
+## Alcance y límites conocidos
 
-- Carga manual de obligaciones. No hay integración contable ni con SUNAT, ni verificación externa de facturas.
+- Carga manual de obligaciones. No hay integración contable ni con SUNAT, ni verificación externa de facturas ni de la propiedad del RUC. Pronto tampoco detecta si la factura ya fue cedida a un factor: pagarle al proveedor en ese caso sería un error.
 - No hay conversión a soles, recuperación de cuentas ni evaluación crediticia.
-- El artículo 7 de la Ley 31362 señala el pago a través de empresas del sistema financiero, así que un pago en USDC probablemente no lo cumpla. Antes de operar con dinero real hace falta revisión legal, tributaria, contable y de protección de datos.
+- El artículo 7 de la Ley 31362 señala el pago a través de empresas del sistema financiero, así que un pago en USDC probablemente no lo cumpla. **Pronto no cumple ni garantiza el cumplimiento de la ley**: la usa como contexto del problema.
+- Tributario, sin resolver: Pronto trabaja con el total de la factura y no calcula impuestos. Un descuento posterior a la factura normalmente se respalda con una nota de crédito, y las operaciones sujetas a detracción no entregan todo el neto en la billetera del proveedor. Hay que confirmarlo con un contador.
+- Pronto no garantiza el pago de la factura: solo reserva el monto de la oferta mientras está abierta.
+- Los importes de ejemplo y el descuento de la demo son ilustrativos; en la práctica lo fija el comprador.
+- Sin auditoría externa.
+
+## Hoja de ruta (etapa 2, no construida)
+
+Ideas por validar antes de construir, de menor a mayor complejidad:
+
+1. **Reserva total:** el comprador aparta el 100 % de la factura al confirmarla y el contrato la entrega en la fecha de pago. Requiere cambiar el contrato.
+2. **Salida cuando el cliente no paga:** pasado el plazo, la factura confirmada se ofrece a varios factores registrados que pujan por ella, con un mínimo fijado por el proveedor y el costo anual visible. La cesión y el registro los haría el factor. Falta validarlo con un factor, un abogado y un contador, y resolver el cobro en soles.
+3. **Billeteras con passkey** para el proveedor que no quiere instalar una extensión.
+
+Vender facturas a personas naturales con rendimiento queda fuera: exige una estructura con licencia y no encaja con las reglas de esta buildathon.
 
 ## Integrantes
 
